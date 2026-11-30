@@ -225,10 +225,12 @@ export function F24Page({ anno, calcoli, input, anagrafica: anag, onVaiAiDati }:
     const mComp = scad.voce?.match(/competenza (\d{4})/)
     const annoRiferimento = mComp ? Number(mComp[1]) : anno
     // Codici tributo: 1792 saldo, 1790 acconto prima rata, 1791 acconto seconda
-    // rata. Campo rateazione NNRR per le rate di un piano, 0101 altrimenti.
+    // rata. Campo rateazione NNRR per le rate di un piano, 0101 altrimenti; il
+    // 1791 non è rateizzabile e non ha rateazione (la banca rifiuta la delega).
     const codiceTributo = isSaldo ? '1792' : mAccontoImp?.[1] === '2' ? '1791' : '1790'
     const mRataImp = scad.voce?.match(/rata (\d) di (\d)/)
-    const rateazione = mRataImp ? `0${mRataImp[1]}0${mRataImp[2]}` : '0101'
+    const rateazione =
+      codiceTributo === '1791' ? undefined : mRataImp ? `0${mRataImp[1]}0${mRataImp[2]}` : '0101'
     // Sulle righe-rata di un piano gli interessi vanno esposti a parte con il
     // codice 1668 (come nel PDF del piano di rateazione), non sommati al tributo.
     const compQuota = scad.componenti.find((c) => /^Quota/.test(c.tipo))

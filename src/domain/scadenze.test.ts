@@ -246,6 +246,32 @@ describe('calcolaScadenze — rateazione imposta', () => {
     expect(acconto1?.riferimenti).toEqual(['imposta-acconto1'])
   })
 
+  it('2° acconto imposte anno+1 è tracciabile e risulta pagato se versato per intero', () => {
+    // Regressione: la scadenza non aveva `riferimenti`, quindi non risultava
+    // mai pagata anche con anni[anno+1].impostaAcconto2Versato valorizzato.
+    const { scadenzeAnnoSuccessivo } = calcolaScadenze(params)
+    const acconto2 = scadenzeAnnoSuccessivo.find((s) => s.descrizione === '2° acconto imposta sostitutiva 2026')!
+    expect(acconto2.riferimenti).toEqual(['imposta-acconto2'])
+
+    const i: CalcoloInput = {
+      anno: 2025,
+      anni: {
+        2026: {
+          regimi: [],
+          modalitaContributi: 'totale',
+          contributiVersatiTotale: null,
+          contributiVersati: [],
+          impostaSaldoVersato: null,
+          impostaAcconto1Versato: null,
+          impostaAcconto2Versato: acconto2.importo,
+        },
+      },
+      rateazioniImposta: {},
+    }
+    expect(versatoPerScadenza(acconto2, i)).toBe(acconto2.importo)
+    expect(scadenzaPagata(acconto2, i)).toBe(true)
+  })
+
   it('con rateazione applicata: ogni rata resta tracciabile per numeroRata', () => {
     const { scadenzeAnnoSuccessivo } = calcolaScadenze({
       ...params,

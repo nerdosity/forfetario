@@ -695,6 +695,7 @@ export function calcolaScadenze({
       importo: accontoImposteAnnoSucc,
       componenti: [{ tipo: `2° acconto imposte ${annoSucc} (su tax ${anno})`, importo: accontoImposteAnnoSucc }],
       annoScadenza: annoSucc,
+      riferimenti: ['imposta-acconto2'],
     })
   }
 
