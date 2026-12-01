@@ -1,5 +1,6 @@
 {
   "$comment": "Database costanti fiscali per il regime forfettario. Per aggiungere un anno, copiare un nodo esistente come nuovo figlio (es. \"2026\") e aggiornare tutti i valori. Ogni anno viene validato da src/data/taxData.ts prima dell'uso.",
+  "aggiornatoIl": "2026-12-01",
   "anni": {
     "2022": {
       "minimaleReddito": 16243,

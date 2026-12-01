@@ -241,7 +241,24 @@ export function validaAnno(anno: string, v: unknown): DatiAnno {
   }
 }
 
+const REGEX_DATA_ISO = /^\d{4}-\d{2}-\d{2}$/
+
+/** Valida una data ISO "AAAA-MM-GG" (esistente nel calendario). Lancia TaxDataError altrimenti. */
+export function validaDataIso(campo: string, v: unknown): string {
+  if (typeof v === 'string' && REGEX_DATA_ISO.test(v)) {
+    const d = new Date(`${v}T00:00:00Z`)
+    if (!Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v) return v
+  }
+  throw new TaxDataError('(root)', campo, `attesa data ISO "AAAA-MM-GG", ricevuto ${JSON.stringify(v)}`)
+}
+
 const anniRaw = (rawData as { anni?: Record<string, unknown> }).anni ?? {}
+
+/** Data (ISO "AAAA-MM-GG") dell'ultimo aggiornamento dei dati fiscali. Validata al caricamento. */
+export const DATA_AGGIORNAMENTO_DATI: string = validaDataIso(
+  'aggiornatoIl',
+  (rawData as { aggiornatoIl?: unknown }).aggiornatoIl,
+)
 
 /** Mappa anno → costanti validate. Costruita (e validata) una sola volta. */
 export const DATI_FISCALI: Record<number, DatiAnno> = Object.fromEntries(

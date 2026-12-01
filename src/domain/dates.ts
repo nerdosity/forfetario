@@ -77,6 +77,12 @@ export function formattaScadenza(mmGiorno: string, anno: number): string {
   return `${gg} ${NOMI_MESI_ESTESI[mm - 1]} ${anno}`
 }
 
+/** Converte una data ISO "AAAA-MM-GG" in testo italiano "G mese AAAA" (mese minuscolo). */
+export function formattaDataIso(iso: string): string {
+  const [aaaa, mm, gg] = iso.split('-').map(Number)
+  return `${gg} ${NOMI_MESI_ESTESI[mm - 1].toLowerCase()} ${aaaa}`
+}
+
 /** Converte una data leggibile "GG Mese AAAA" in "MM-GG". Null se non riconosciuta. */
 export function mmggDaLeggibile(data: string): string | null {
   const m = data.trim().match(/^(\d{1,2})\s+([A-Za-zàèéìòù]+)\s+\d{4}$/)

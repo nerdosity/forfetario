@@ -28,6 +28,16 @@ export const theme = {
   shell: 'mx-auto max-w-7xl px-4 py-4 space-y-4 sm:px-6 sm:py-6 sm:space-y-6',
   pageTitle: 'text-xl font-semibold tracking-tight text-blue-700 sm:text-2xl',
 
+  // --- Piè di pagina (avvertenza + link) ---
+  footer: 'mx-auto max-w-7xl space-y-1.5 border-t border-slate-200 px-4 py-6 text-xs leading-relaxed text-slate-500 sm:px-6',
+  footerLinks: 'flex flex-wrap items-center gap-x-2 gap-y-1',
+  footerLink: 'font-medium text-blue-600 underline-offset-2 transition-colors hover:text-blue-800 hover:underline',
+
+  // --- Pagina dei termini (testo continuo in una card) ---
+  prose: 'space-y-6 text-sm leading-relaxed text-slate-700',
+  proseSection: 'space-y-2',
+  proseLink: 'font-medium text-blue-600 underline underline-offset-2 transition-colors hover:text-blue-800',
+
   // --- KPI (tiles piene) ---
   kpiStrip: 'grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-4',
   kpiTile: 'flex flex-col items-center justify-center rounded-xl px-3 py-4 text-center text-white shadow-sm sm:px-4 sm:py-6',

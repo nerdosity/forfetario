@@ -10,6 +10,8 @@ import {
   datiEnpapConFallback,
   annoProvvisorio,
   validaAnno,
+  validaDataIso,
+  DATA_AGGIORNAMENTO_DATI,
 } from './taxData'
 
 describe('DATI_FISCALI', () => {
@@ -83,6 +85,16 @@ describe('datiEnpapConFallback', () => {
     expect(annoDisponibilePiuVicino(primo - 1)).toBe(primo)
     expect(() => datiEnpapConFallback(primo - 1)).not.toThrow()
     expect(datiEnpapConFallback(primo - 1)).toEqual(datiAnno(primo).enpap)
+  })
+})
+
+describe('aggiornatoIl', () => {
+  it('è una data ISO valida e rifiuta formati o date inesistenti', () => {
+    expect(DATA_AGGIORNAMENTO_DATI).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(validaDataIso('aggiornatoIl', '2026-12-01')).toBe('2026-12-01')
+    expect(() => validaDataIso('aggiornatoIl', '01/12/2026')).toThrow(/aggiornatoIl/)
+    expect(() => validaDataIso('aggiornatoIl', '2026-02-30')).toThrow(/aggiornatoIl/)
+    expect(() => validaDataIso('aggiornatoIl', undefined)).toThrow(/aggiornatoIl/)
   })
 })
 

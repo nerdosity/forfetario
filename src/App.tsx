@@ -19,6 +19,8 @@ import { CalendarioFiscale } from '@/components/CalendarioFiscale'
 import { SaldiCrediti } from '@/components/SaldiCrediti'
 import { Dichiarazione } from '@/components/Dichiarazione'
 import { F24Page } from '@/components/F24Page'
+import { PiePagina } from '@/components/PiePagina'
+import { Termini } from '@/components/Termini'
 import { calcola } from '@/domain/calcolo'
 import { haDatiPerDichiarazione } from '@/domain/dichiarazione'
 import type { CalcoloInput } from '@/domain/types'
@@ -44,7 +46,7 @@ function inputIniziale(): CalcoloInput {
   return caricaInput(def) ?? def
 }
 
-type TabId = 'dati' | 'riepilogo' | 'regimi' | 'calendario' | 'saldi' | 'dichiarazione' | 'f24' | 'precedente'
+type TabId = 'dati' | 'riepilogo' | 'regimi' | 'calendario' | 'saldi' | 'dichiarazione' | 'f24' | 'precedente' | 'termini'
 
 const NAV: { id: TabId; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'riepilogo', label: 'Riepilogo', icon: LayoutDashboard },
@@ -67,6 +69,7 @@ const TITOLO: Record<TabId, string> = {
   dichiarazione: 'Righi dichiarazione',
   f24: 'Modelli F24',
   precedente: 'Riepilogo anno precedente',
+  termini: 'Termini di utilizzo',
 }
 
 export default function App() {
@@ -188,8 +191,8 @@ export default function App() {
           <h1 className={`${theme.pageTitle} mt-1`}>{TITOLO[tab]}</h1>
         </div>
 
-        {/* La striscia KPI ha senso solo sulle viste di risultato, non sul form */}
-        {tab !== 'dati' && <KpiStrip anno={input.anno} calcoli={calcoli} />}
+        {/* La striscia KPI ha senso solo sulle viste di risultato, non sul form né sui termini */}
+        {tab !== 'dati' && tab !== 'termini' && <KpiStrip anno={input.anno} calcoli={calcoli} />}
 
         {tab === 'dati' && (
           <InputPanel
@@ -229,7 +232,15 @@ export default function App() {
         {tab === 'precedente' && hasDatiPrecedente && (
           <RiepilogoPrecedente anno={input.anno} calcoli={calcoli} />
         )}
+        {tab === 'termini' && <Termini />}
       </main>
+
+      <PiePagina
+        onApriTermini={() => {
+          setTab('termini')
+          window.scrollTo(0, 0)
+        }}
+      />
     </div>
   )
 }
