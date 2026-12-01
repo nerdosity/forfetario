@@ -82,6 +82,8 @@ export interface DatiAnno {
   scadenze: ScadenzeAnno
   enpap?: DatiEnpap
   spettacolo?: DatiSpettacolo
+  /** True se i valori sono stime in attesa di quelli ufficiali. Assente = definitivi. */
+  provvisorio?: boolean
 }
 
 // ---------------------------------------------------------------------------
@@ -190,7 +192,12 @@ export function validaAnno(anno: string, v: unknown): DatiAnno {
     throw new TaxDataError(anno, 'scadenze.rateContributiFissi', 'attese esattamente 4 date')
   }
 
+  if (o.provvisorio !== undefined && typeof o.provvisorio !== 'boolean') {
+    throw new TaxDataError(anno, 'provvisorio', `atteso booleano, ricevuto ${JSON.stringify(o.provvisorio)}`)
+  }
+
   return {
+    ...(o.provvisorio !== undefined ? { provvisorio: o.provvisorio } : {}),
     ...(o.enpap !== undefined ? { enpap: validaEnpap(anno, o.enpap) } : {}),
     ...(o.spettacolo !== undefined ? { spettacolo: validaSpettacolo(anno, o.spettacolo) } : {}),
     minimaleReddito: numeroPositivo(anno, 'minimaleReddito', o.minimaleReddito),
@@ -275,6 +282,30 @@ export function anniDisponibili(): number[] {
   ].sort((a, b) => b - a)
 }
 
+/** True se l'anno è presente nel database (built-in o personalizzato). */
+export function annoEsiste(anno: number): boolean {
+  return anniEsterni[anno] !== undefined || DATI_FISCALI[anno] !== undefined
+}
+
+/** True se l'anno è presente ed è marcato provvisorio. Non lancia mai. */
+export function annoProvvisorio(anno: number): boolean {
+  return (anniEsterni[anno] ?? DATI_FISCALI[anno])?.provvisorio === true
+}
+
+/**
+ * Anno disponibile più vicino a `anno` (a parità di distanza, il più vecchio).
+ * Restituisce null solo se il database è vuoto.
+ */
+export function annoDisponibilePiuVicino(anno: number): number | null {
+  const anni = anniDisponibili()
+  if (anni.length === 0) return null
+  return anni.reduce((best, a) => {
+    const da = Math.abs(a - anno)
+    const db = Math.abs(best - anno)
+    return da < db || (da === db && a < best) ? a : best
+  })
+}
+
 /** Restituisce i dati fiscali di un anno, lanciando se non presente. */
 export function datiAnno(anno: number): DatiAnno {
   const d = anniEsterni[anno] ?? DATI_FISCALI[anno]
@@ -316,6 +347,16 @@ export function contributoFissoAnno(anno: number, tipo: TipoRegime): ContributoF
 /** Costanti ENPAP dell'anno, o undefined se l'anno non ha il nodo `enpap`. */
 export function datiEnpap(anno: number): DatiEnpap | undefined {
   return datiAnno(anno).enpap
+}
+
+/**
+ * Come `datiEnpap`, ma non lancia mai: se l'anno non è nel database usa quello
+ * disponibile più vicino. Per la sola UI (es. elenco aliquote selezionabili).
+ */
+export function datiEnpapConFallback(anno: number): DatiEnpap | undefined {
+  if (annoEsiste(anno)) return datiAnno(anno).enpap
+  const vicino = annoDisponibilePiuVicino(anno)
+  return vicino === null ? undefined : datiAnno(vicino).enpap
 }
 
 /** Costanti FPLS dell'anno, o undefined se l'anno non ha il nodo `spettacolo`. */

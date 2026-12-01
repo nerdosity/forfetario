@@ -8,7 +8,7 @@ import { AnagraficaPanel } from '@/components/AnagraficaPanel'
 import { AvvisiInizioAttivita } from '@/components/AvvisiInizioAttivita'
 import { GuidaImport } from '@/components/GuidaImport'
 import { Card, DateIsoInput, Field, MoneyInput, Select } from '@/components/ui'
-import { anniDisponibili } from '@/data/taxData'
+import { anniDisponibili, annoEsiste, annoProvvisorio } from '@/data/taxData'
 import type { CalcoloInput, DatiAnno, OpzioniRateazione, RisultatoCalcolo, Scadenza } from '@/domain/types'
 import { datiDellAnno } from '@/domain/types'
 import { regimeVuoto } from '@/domain/regimeFactory'
@@ -17,7 +17,7 @@ import { esportaInput, importaInput } from '@/data/inputStorage'
 import type { AnagraficaContribuente } from '@/data/anagraficaStorage'
 import { formatEuro } from '@/domain/labels'
 import { avvisiInizioAttivita } from '@/domain/diagnostica'
-import { theme } from '@/theme'
+import { avvisiTheme, theme } from '@/theme'
 
 interface InputPanelProps {
   input: CalcoloInput
@@ -213,6 +213,12 @@ export function InputPanel({ input, calcoli, anagrafica, onChangeAnagrafica, onC
   const [esitoImport, setEsitoImport] = useState<{ ok: boolean; msg: string } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const anno = input.anno
+  // Anno per cui aprire il modal di GestoreAnni (comandato dall'avviso sugli anni mancanti).
+  const [aperturaPerAnno, setAperturaPerAnno] = useState<number | null>(null)
+  // Anni adiacenti mostrati nelle sezioni ma assenti dal database fiscale.
+  const anniMancanti = [anno - 1, anno + 1].filter((a) => !annoEsiste(a))
+  // Anni mostrati i cui valori sono stime in attesa dei dati ufficiali.
+  const anniProvvisori = [anno - 1, anno, anno + 1].filter(annoProvvisorio)
 
   const azzera = () => {
     onAzzeraAnnoCorrente()
@@ -289,7 +295,11 @@ export function InputPanel({ input, calcoli, anagrafica, onChangeAnagrafica, onC
             </div>
           </Field>
           <div className="pb-0.5">
-            <GestoreAnni onAnniChanged={onAnniChanged} />
+            <GestoreAnni
+              onAnniChanged={onAnniChanged}
+              aperturaPerAnno={aperturaPerAnno}
+              onAperturaGestita={() => setAperturaPerAnno(null)}
+            />
           </div>
         </div>
 
@@ -321,6 +331,33 @@ export function InputPanel({ input, calcoli, anagrafica, onChangeAnagrafica, onC
       </div>
 
       <AvvisiInizioAttivita avvisi={avvisiInizioAttivita(input)} />
+
+      {(anniMancanti.length > 0 || anniProvvisori.length > 0) && (
+        <ul className={avvisiTheme.lista} role="status">
+          {anniMancanti.map((a) => (
+            <li key={`mancante-${a}`} className={avvisiTheme.voceConAzione}>
+              <TriangleAlert className={avvisiTheme.icona} aria-hidden />
+              <span>
+                Dati fiscali {a} non presenti: i calcoli che dipendono da quell'anno usano valori stimati.
+              </span>
+              <Button color="light" size="xs" onClick={() => setAperturaPerAnno(a)}>
+                Inserisci dati {a}
+              </Button>
+            </li>
+          ))}
+          {anniProvvisori.map((a) => (
+            <li key={`provvisorio-${a}`} className={avvisiTheme.voceConAzione}>
+              <TriangleAlert className={avvisiTheme.icona} aria-hidden />
+              <span>
+                Dati fiscali {a} provvisori: importi stimati in attesa dei valori ufficiali.
+              </span>
+              <Button color="light" size="xs" onClick={() => setAperturaPerAnno(a)}>
+                Aggiorna dati {a}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
 
       <GuidaImport />
 

@@ -126,6 +126,7 @@ export const theme = {
 export const avvisiTheme = {
   lista: 'mt-2 space-y-1',
   voce: 'flex items-start gap-2 text-xs text-amber-700',
+  voceConAzione: 'flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-amber-700',
   icona: 'mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600',
 } as const
 

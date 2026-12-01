@@ -5,7 +5,7 @@ import { NOMI_MESI, giorniPermanenza, giorniInMese, validaPeriodo } from '@/doma
 import { getMesiInPeriodo } from '@/domain/contributi'
 import { labelTipo, formatEuro } from '@/domain/labels'
 import { Field, NumberInput, MoneyInput, Select } from '@/components/ui'
-import { datiEnpap } from '@/data/taxData'
+import { datiEnpapConFallback } from '@/data/taxData'
 import { theme } from '@/theme'
 
 const TIPI: TipoRegime[] = ['separata', 'artigiani', 'commercianti', 'enpap', 'spettacolo']
@@ -30,7 +30,7 @@ const INFO_RIDUZIONE_ENPAP =
 
 /** Aliquote soggettive ENPAP selezionabili per l'anno (da min a max, a passo costante). */
 function aliquoteEnpap(anno: number): number[] {
-  const d = datiEnpap(anno)
+  const d = datiEnpapConFallback(anno)
   if (!d || d.passoAliquota <= 0) return []
   const valori: number[] = []
   for (let a = d.aliquotaSoggettivoMin; a <= d.aliquotaSoggettivoMax + 1e-9; a += d.passoAliquota) valori.push(a)

@@ -1,12 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Plus, Trash2, Pencil, CalendarDays, Coins, Percent, Baby } from 'lucide-react'
 import {
   DATI_FISCALI,
   anniDisponibili,
+  annoDisponibilePiuVicino,
+  annoEsiste,
   validaAnno,
   datiAnno,
   type DatiAnno,
 } from '@/data/taxData'
+import { proiettaDatiAnno } from '@/data/proiezioneAnno'
 import {
   salvaAnnoPersonalizzato,
   rimuoviAnnoPersonalizzato,
@@ -18,6 +21,13 @@ import { theme } from '@/theme'
 
 interface Props {
   onAnniChanged: () => void
+  /**
+   * Apertura comandata dall'esterno: quando valorizzata, il modal si apre su un
+   * nuovo anno precompilato per quell'anno, oppure in modifica se l'anno esiste
+   * già (es. anno provvisorio). Va azzerata con `onAperturaGestita`.
+   */
+  aperturaPerAnno?: number | null
+  onAperturaGestita?: () => void
 }
 
 interface FormAnno {
@@ -38,10 +48,15 @@ interface FormAnno {
   saldoContributi: string
   primoAccontoContributi: string
   secondoAccontoContributi: string
+  /** Nodi non editabili dal form: conservati dalla base per non perderli al salvataggio. */
+  enpap?: DatiAnno['enpap']
+  spettacolo?: DatiAnno['spettacolo']
 }
 
 function formToDatiAnno(f: FormAnno): DatiAnno {
   return {
+    ...(f.enpap ? { enpap: f.enpap } : {}),
+    ...(f.spettacolo ? { spettacolo: f.spettacolo } : {}),
     minimaleReddito: f.minimaleReddito,
     sogliaPrimaFascia: f.sogliaPrimaFascia,
     aliquotaSeparata: f.aliquotaSeparata,
@@ -82,6 +97,8 @@ function datiAnnoToForm(anno: number, d: DatiAnno): FormAnno {
     saldoContributi: d.scadenze.saldoContributi,
     primoAccontoContributi: d.scadenze.primoAccontoContributi,
     secondoAccontoContributi: d.scadenze.secondoAccontoContributi,
+    ...(d.enpap ? { enpap: d.enpap } : {}),
+    ...(d.spettacolo ? { spettacolo: d.spettacolo } : {}),
   }
 }
 
@@ -92,8 +109,28 @@ function templateNuovoAnno(): FormAnno {
   return { ...datiAnnoToForm(recente, base), anno: recente + 1 }
 }
 
+/**
+ * Form per un anno specifico mancante: base = stima proiettata (se esiste un
+ * anno precedente), altrimenti l'anno disponibile più vicino. I nodi `enpap` e
+ * `spettacolo` non sono proiettabili: si copiano dall'anno più vicino.
+ */
+function templatePerAnno(anno: number): FormAnno {
+  const vicino = annoDisponibilePiuVicino(anno)
+  const datiVicino = vicino !== null ? datiAnno(vicino) : undefined
+  const base = proiettaDatiAnno(anno) ?? datiVicino
+  if (!base) return templateNuovoAnno()
+  const form = datiAnnoToForm(anno, base)
+  const enpap = base.enpap ?? datiVicino?.enpap
+  const spettacolo = base.spettacolo ?? datiVicino?.spettacolo
+  return {
+    ...form,
+    ...(enpap ? { enpap } : {}),
+    ...(spettacolo ? { spettacolo } : {}),
+  }
+}
+
 /** Gestione anni personalizzati: lista, aggiunta e modifica tramite modal. */
-export function GestoreAnni({ onAnniChanged }: Props) {
+export function GestoreAnni({ onAnniChanged, aperturaPerAnno = null, onAperturaGestita }: Props) {
   const [aperto, setAperto] = useState(false)
   const [form, setForm] = useState<FormAnno>(templateNuovoAnno)
   const [editing, setEditing] = useState<number | null>(null)
@@ -118,6 +155,22 @@ export function GestoreAnni({ onAnniChanged }: Props) {
     setErrore(null)
     setAperto(true)
   }
+
+  // Apertura richiesta dall'esterno (es. avviso "dati fiscali non presenti").
+  useEffect(() => {
+    if (aperturaPerAnno === null) return
+    if (annoEsiste(aperturaPerAnno)) {
+      // Anno già presente (es. provvisorio): modifica dei suoi valori.
+      apriModifica(aperturaPerAnno)
+    } else {
+      setForm(templatePerAnno(aperturaPerAnno))
+      setEditing(null)
+      setErrore(null)
+      setAperto(true)
+    }
+    onAperturaGestita?.()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aperturaPerAnno])
 
   const apriModifica = (anno: number) => {
     setForm(datiAnnoToForm(anno, datiAnno(anno)))

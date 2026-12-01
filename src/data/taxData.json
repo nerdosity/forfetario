@@ -148,6 +148,51 @@
         "primoAccontoContributi": "06-16",
         "secondoAccontoContributi": "11-30"
       }
+    },
+    "2027": {
+      "provvisorio": true,
+      "minimaleReddito": 19071,
+      "sogliaPrimaFascia": 57011,
+      "aliquotaSeparata": 26.07,
+      "aliquotaArtigiani": 24,
+      "aliquotaCommercianti": 24.48,
+      "contributoFisso": {
+        "artigiani": { "ivsAnnuale": 4577.04, "maternitaMensile": 0.62 },
+        "commercianti": { "ivsAnnuale": 4668.58, "maternitaMensile": 0.62 }
+      },
+      "enpap": {
+        "aliquotaSoggettivoMin": 11,
+        "aliquotaSoggettivoMax": 30,
+        "passoAliquota": 1,
+        "minimoSoggettivo": 856,
+        "minimoMeta": 428,
+        "minimoTerzo": 286,
+        "minimoQuinto": 172,
+        "sogliaRedditoQuinto": 1712,
+        "aliquotaIntegrativo": 4,
+        "minimoIntegrativo": 66,
+        "sogliaMinimoIntegrativo": 3300,
+        "maternita": 130,
+        "percentualeAcconto": 70,
+        "massimale": 124007,
+        "scadenzaAcconto": "03-01",
+        "scadenzaSaldo": "10-01"
+      },
+      "spettacolo": {
+        "quotaLavoratore": 9.19,
+        "aliquotaAggiuntiva": 1,
+        "sogliaAggiuntiva": 57011,
+        "massimale": 124007
+      },
+      "scadenze": {
+        "rateContributiFissi": ["05-17", "08-20", "11-16", "02-16"],
+        "saldoImposte": "06-30",
+        "primoAccontoImposte": "06-30",
+        "secondoAccontoImposte": "11-30",
+        "saldoContributi": "06-30",
+        "primoAccontoContributi": "06-30",
+        "secondoAccontoContributi": "11-30"
+      }
     }
   }
 }
