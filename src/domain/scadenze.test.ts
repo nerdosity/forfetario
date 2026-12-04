@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { versatoPerScadenza, scadenzaPagata, bilancioPagamenti, calcolaScadenze } from './scadenze'
+import { versatoPerScadenza, scadenzaPagata, bilancioPagamenti, calcolaScadenze, importoScadenzePerTipo, stimaDaScadenze } from './scadenze'
 import { calcola } from './calcolo'
 import type { CalcoloInput, Regime, Scadenza, VersamentoContributo } from './types'
 
@@ -728,5 +728,29 @@ describe('calcolaScadenze — contributi ENPAP', () => {
     expect(marzo.importo).toBeCloseTo(r.totaleContributiEnpapMaternita, 6)
     expect(marzo.componenti).toHaveLength(1)
     expect(enpapDi(r.scadenzeAnnoCorrente)).toHaveLength(0)
+  })
+})
+
+describe('importoScadenzePerTipo / stimaDaScadenze', () => {
+  const lista = [
+    scadenza({ annoScadenza: 2026, importo: 300, riferimenti: ['ecc-acconto-2'] }),
+    scadenza({ annoScadenza: 2026, importo: 100, riferimenti: ['fissi-1'] }),
+    scadenza({ annoScadenza: 2026, importo: 50, riferimenti: ['fissi-1'] }),
+    scadenza({ annoScadenza: 2025, importo: 999, riferimenti: ['ecc-acconto-2'] }),
+    scadenza({ annoScadenza: 2026, importo: 70, riferimenti: undefined }),
+  ]
+
+  it('somma le sole scadenze dell\'anno con il tipo tra i riferimenti', () => {
+    expect(importoScadenzePerTipo(lista, 2026, 'ecc-acconto-2')).toBeCloseTo(300)
+    expect(importoScadenzePerTipo(lista, 2026, 'fissi-1')).toBeCloseTo(150)
+  })
+
+  it('nessuna scadenza corrispondente → null', () => {
+    expect(importoScadenzePerTipo(lista, 2026, 'gs-saldo')).toBeNull()
+    expect(importoScadenzePerTipo(lista, 2027, 'fissi-1')).toBeNull()
+  })
+
+  it('la stima somma i tipi richiesti ignorando quelli senza scadenza', () => {
+    expect(stimaDaScadenze(lista, 2026, ['ecc-acconto-2', 'fissi-1', 'gs-saldo'])).toBeCloseTo(450)
   })
 })

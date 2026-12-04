@@ -3,6 +3,7 @@ import { Button, Dropdown, DropdownItem } from 'flowbite-react'
 import type { OpzioniRateazione, RisultatoCalcolo, Scadenza, TipoVersamento, VersamentoContributo } from '@/domain/types'
 import { versamentoVuoto } from '@/domain/regimeFactory'
 import { chiaveRateazioneVersamento, numeroRatePerChiave } from '@/domain/rateazione'
+import { importoScadenzePerTipo, stimaDaScadenze } from '@/domain/scadenze'
 import { Field, MoneyInput, Select, Tooltip } from '@/components/ui'
 import { formatEuro } from '@/domain/labels'
 import { theme } from '@/theme'
@@ -17,6 +18,11 @@ interface Props {
   rateazioniImposta: Record<string, OpzioniRateazione>
   /** Scadenze che cadono in quest'anno, per mostrare il dovuto di ogni rata. */
   scadenzeAnno: Scadenza[]
+  /**
+   * Vero per la sezione dell'anno successivo: i suggerimenti vengono dalle
+   * scadenze di quell'anno (`scadenzeAnno`) invece che dai totali dell'anno di riferimento.
+   */
+  suggerisciDaScadenze?: boolean
   onChangeModalita: (m: 'totale' | 'dettaglio') => void
   onChangeTotale: (v: number | null) => void
   onChangeDettaglio: (righe: VersamentoContributo[]) => void
@@ -138,13 +144,20 @@ export function ContributiVersati({
   dettaglio,
   rateazioniImposta,
   scadenzeAnno,
+  suggerisciDaScadenze = false,
   onChangeModalita,
   onChangeTotale,
   onChangeDettaglio,
 }: Props) {
   const somma = dettaglio.reduce((s, r) => s + (r.importo ?? 0), 0)
+  // Anno di riferimento: suggerimento dai totali del motore. Anno successivo:
+  // dalle scadenze di quell'anno già calcolate (stesse cifre di calendario e F24).
+  const suggerimentoTipo = (tipo: TipoVersamento): number | null =>
+    suggerisciDaScadenze ? importoScadenzePerTipo(scadenzeAnno, anno, tipo) : suggerimento(tipo, calcoli)
   // Stima della cifra unica: somma dei suggerimenti per riga (calcolata una volta).
-  const stimaTotale = TIPI_STIMA.reduce((s, t) => s + (suggerimento(t, calcoli) ?? 0), 0)
+  const stimaTotale = suggerisciDaScadenze
+    ? stimaDaScadenze(scadenzeAnno, anno, TIPI_STIMA)
+    : TIPI_STIMA.reduce((s, t) => s + (suggerimento(t, calcoli) ?? 0), 0)
 
   // Numero di rate attive per un tipo rateizzabile (1 = nessuna rateazione).
   const numeroRate = (tipo: TipoVersamento): number =>
@@ -206,7 +219,7 @@ export function ContributiVersati({
     )
 
   const suggerimentoRiga = (r: VersamentoContributo): number | null =>
-    r.tipo === 'altro' ? null : suggerimento(r.tipo, calcoli)
+    r.tipo === 'altro' ? null : suggerimentoTipo(r.tipo)
 
   // Dovuto della singola rata (dalle scadenze del calendario): evita di
   // scambiare per errore l'importo di una rata di un tipo con quello della

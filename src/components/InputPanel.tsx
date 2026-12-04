@@ -42,6 +42,7 @@ function SezioneAnno({
   dati,
   calcoli,
   scadenzeAnno,
+  suggerisciDaScadenze,
   rateazioniImposta,
   onChange,
 }: {
@@ -52,6 +53,8 @@ function SezioneAnno({
   calcoli: RisultatoCalcolo | null
   /** Scadenze che cadono in quest'anno (calcoli.scadenzeAnnoCorrente/Successivo), per mostrare il dovuto di ogni rata. */
   scadenzeAnno: Scadenza[]
+  /** Vero per l'anno successivo: i suggerimenti dei contributi vengono dalle sue scadenze. */
+  suggerisciDaScadenze?: boolean
   rateazioniImposta: Record<string, OpzioniRateazione>
   onChange: (d: DatiAnno) => void
 }) {
@@ -96,6 +99,7 @@ function SezioneAnno({
           dettaglio={dati.contributiVersati}
           rateazioniImposta={rateazioniImposta}
           scadenzeAnno={scadenzeAnno}
+          suggerisciDaScadenze={suggerisciDaScadenze}
           onChangeModalita={(m) => set({ modalitaContributi: m })}
           onChangeTotale={(v) => set({ contributiVersatiTotale: v })}
           onChangeDettaglio={(righe) => set({ contributiVersati: righe })}
@@ -395,6 +399,7 @@ export function InputPanel({ input, calcoli, anagrafica, onChangeAnagrafica, onC
           dati={conRegime(datiSucc)}
           calcoli={calcoli}
           scadenzeAnno={calcoli?.scadenzeAnnoSuccessivo ?? []}
+          suggerisciDaScadenze
           rateazioniImposta={input.rateazioniImposta}
           onChange={(d) => setAnno(anno + 1, d)}
         />

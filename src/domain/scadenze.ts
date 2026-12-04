@@ -162,6 +162,29 @@ export function scadenzaPagata(scadenza: Scadenza, input: CalcoloInput): boolean
   return versato >= soglia - TOLLERANZA_PAGAMENTO
 }
 
+/**
+ * Importo da versare nell'anno solare `anno` per una tipologia di versamento,
+ * ricavato dalle scadenze già calcolate dal motore: somma degli `importo` delle
+ * scadenze che cadono in quell'anno e il cui `riferimenti` include il tipo.
+ * Restituisce null se nessuna scadenza corrisponde (nessun suggerimento).
+ */
+export function importoScadenzePerTipo(
+  scadenze: Scadenza[],
+  anno: number,
+  tipo: TipoVersamento,
+): number | null {
+  const corrispondenti = scadenze.filter(
+    (s) => s.annoScadenza === anno && (s.riferimenti ?? []).includes(tipo),
+  )
+  if (corrispondenti.length === 0) return null
+  return corrispondenti.reduce((tot, s) => tot + s.importo, 0)
+}
+
+/** Somma degli importi da versare nell'anno per un insieme di tipologie (stima cifra unica). */
+export function stimaDaScadenze(scadenze: Scadenza[], anno: number, tipi: TipoVersamento[]): number {
+  return tipi.reduce((tot, t) => tot + (importoScadenzePerTipo(scadenze, anno, t) ?? 0), 0)
+}
+
 /** Categoria di una scadenza ai fini del bilancio per gestione. */
 type CategoriaBilancio = 'imposte' | 'gs' | 'artComm'
 
