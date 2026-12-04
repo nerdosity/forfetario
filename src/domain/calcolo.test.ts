@@ -596,3 +596,63 @@ describe('calcola — spettacolo FPLS', () => {
     expect(r.totaleContributiSpettacoloTrattenute).toBeCloseTo(run(60000).totaleContributiSpettacoloTrattenute, 6)
   })
 })
+
+describe('calcola — acconti imposta rateizzati e crediti contributi', () => {
+  const regimeBase = (fatturato: number): Regime => ({ ...regimeSeparata, coefficiente: 78, fatturato })
+  // Contributi versati nell'anno che portano l'imposta di un anno a `imposta` (aliquota 15%, imponibile 31.200).
+  const dedPerImposta = (imposta: number) => 31200 - imposta / 0.15
+  const anno = (imposta: number, extra: Partial<CalcoloInput['anni'][number]> = {}): CalcoloInput['anni'][number] => ({
+    regimi: [regimeBase(40000)],
+    modalitaContributi: 'totale',
+    contributiVersatiTotale: dedPerImposta(imposta),
+    contributiVersati: [],
+    impostaSaldoVersato: null,
+    impostaAcconto1Versato: null,
+    impostaAcconto2Versato: null,
+    ...extra,
+  })
+  const rate = [407.59, 407.57, 409.65, 410.99, 412.34] // 1° acconto 2.029,75 in 5 rate da luglio
+  const rateazioni = { 'acconto1-2026': { inizio: 'luglio' as const, numeroRate: 5 }, 'acconto1-2025': { inizio: 'luglio' as const, numeroRate: 5 } }
+
+  it('1° acconto rateizzato: conta la quota capitale, non interessi e maggiorazione', () => {
+    const r = calcola({
+      anno: 2026,
+      anni: {
+        2026: anno(3744.52, { impostaAcconto1VersatoRate: rate, impostaAcconto2Versato: 2029.75 }),
+        2025: anno(4059.5),
+      },
+      rateazioniImposta: rateazioni,
+    })
+    expect(r.totaleImposte).toBeCloseTo(3744.52, 2)
+    expect(r.accontiImposteEffettivamenteVersatiPerAnnoCorrente).toBeCloseTo(4059.5, 2)
+    expect(r.saldoImposteDaVersareAnnoCorrente).toBe(0)
+    expect(r.creditoImposteAnnoCorrente).toBeCloseTo(314.98, 2)
+  })
+
+  it('anno precedente: acconti rateizzati nettati dal saldo della competenza precedente', () => {
+    const r = calcola({
+      anno: 2026,
+      anni: {
+        2026: anno(3744.52),
+        2025: anno(4059.5, { impostaAcconto1VersatoRate: rate, impostaAcconto2Versato: 2029.75 }),
+        2024: anno(4059.5),
+      },
+      rateazioniImposta: rateazioni,
+    })
+    const saldo2025 = r.scadenzeAnnoCorrente.filter((s) => s.voce?.startsWith('Saldo · competenza 2025') && s.categoria === 'Imposta sostitutiva')
+    expect(saldo2025).toHaveLength(0)
+  })
+
+  it('acconti contributi dovuti oltre il dovuto: credito esposto e saldo a zero', () => {
+    const r = calcola({
+      anno: 2026,
+      anni: { 2026: anno(0, { regimi: [regimeBase(20000)] }), 2025: anno(0) },
+      rateazioniImposta: {},
+    })
+    const attesoCredito = 0.8 * r.datiAnnoPrecedente.totaleContributiSeparata - r.totaleContributiSeparata
+    expect(attesoCredito).toBeGreaterThan(0)
+    expect(r.saldoContributiGSAnnoCorrente).toBe(0)
+    expect(r.creditoContributiGSAnnoCorrente).toBeCloseTo(attesoCredito, 6)
+    expect(r.creditoContributiEccArtCommAnnoCorrente).toBe(0)
+  })
+})

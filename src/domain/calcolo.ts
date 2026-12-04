@@ -1,6 +1,8 @@
 import type {
   CalcoloInput,
+  DatiAnno,
   DettaglioRegime,
+  OpzioniRateazione,
   Regime,
   RisultatoAnno,
   RisultatoCalcolo,
@@ -10,7 +12,8 @@ import { aliquotaContributi, datiAnno, datiEnpap, datiSpettacolo } from '@/data/
 import type { DatiEnpap } from '@/data/taxData'
 import { giorniPermanenza } from '@/domain/dates'
 import { getMesiInPeriodo, applicaRiduzioneIVS, contributiVersatiEffettivi, rateFissePerTrimestre, baseEccedenzaAcconto, accontoVersatoDaLista } from '@/domain/contributi'
-import { calcolaScadenze } from '@/domain/scadenze'
+import { calcolaScadenze, accontoImpostaDovuto } from '@/domain/scadenze'
+import { capitaleVersatoRateizzato, chiaveRateazioneImposta } from '@/domain/rateazione'
 import { contributoFissoAnno } from '@/data/taxData'
 
 // ---------------------------------------------------------------------------
@@ -306,6 +309,31 @@ function calcolaDatiAnnoSicuro(
 // Motore principale
 // ---------------------------------------------------------------------------
 
+/**
+ * Acconti d'imposta sostitutiva versati DURANTE `annoVersamento` (competenza
+ * omonima). Il 1° acconto, se rateizzato, sta in `impostaAcconto1VersatoRate`
+ * (scalare nullo): conta la sola quota capitale delle rate versate, perché gli
+ * interessi di rateazione e la maggiorazione 0,4% non sono acconto. Il piano si
+ * ricostruisce dall'acconto dovuto (50% dell'imposta dell'anno prima) e dalla
+ * rateazione scelta; senza rateazione registrata le rate si sommano così come sono.
+ */
+function accontiImpostaVersati(
+  dati: DatiAnno,
+  annoVersamento: number,
+  impostaAnnoPrecedente: number,
+  rateazioni: Record<string, OpzioniRateazione> | undefined,
+): number {
+  const rate = dati.impostaAcconto1VersatoRate
+  let acconto1 = dati.impostaAcconto1Versato ?? 0
+  if (rate?.some((v) => v != null)) {
+    const opzioni = rateazioni?.[chiaveRateazioneImposta('acconto1', annoVersamento)]
+    acconto1 = opzioni
+      ? capitaleVersatoRateizzato(accontoImpostaDovuto(impostaAnnoPrecedente), opzioni, rate)
+      : rate.reduce<number>((s, v) => s + (v ?? 0), 0)
+  }
+  return acconto1 + (dati.impostaAcconto2Versato ?? 0)
+}
+
 /** Calcola tutto: anno corrente + anno precedente + saldi + scadenze. */
 export function calcola(input: CalcoloInput): RisultatoCalcolo {
   const { anno } = input
@@ -313,11 +341,6 @@ export function calcola(input: CalcoloInput): RisultatoCalcolo {
   const datiAnnoPrec = datiDellAnno(input, anno - 1)
   const regimiCorrente = datiAnnoRif.regimi
   const regimiPrecedente = datiAnnoPrec.regimi
-
-  // Acconti imposta versati PER l'anno di riferimento = i due acconti versati
-  // DURANTE l'anno di riferimento (giugno + novembre di quell'anno solare).
-  const accontiImposteVersatiPerAnnoCorrente =
-    (datiAnnoRif.impostaAcconto1Versato ?? 0) + (datiAnnoRif.impostaAcconto2Versato ?? 0)
 
   const deducibiliAnnoCorrente = contributiVersatiEffettivi(datiAnnoRif)
   const deducibiliAnnoPrecedente = contributiVersatiEffettivi(datiAnnoPrec)
@@ -327,6 +350,22 @@ export function calcola(input: CalcoloInput): RisultatoCalcolo {
   // Anno precedente potrebbe non essere nel database (es. primo anno disponibile).
   // In quel caso si usano zero ovunque: nessun saldo/acconto basato sull'anno prima.
   const datiPrecedente = calcolaDatiAnnoSicuro(regimiPrecedente, anno - 1, deducibiliAnnoPrecedente)
+
+  // Acconti imposta versati PER l'anno di riferimento = i due acconti versati
+  // DURANTE l'anno di riferimento (giugno + novembre di quell'anno solare).
+  const accontiImposteVersatiPerAnnoCorrente = accontiImpostaVersati(
+    datiAnnoRif, anno, datiPrecedente.totaleImposte, input.rateazioniImposta,
+  )
+  // Idem per l'anno precedente (versati durante N-1): la base del suo 1° acconto
+  // è l'imposta di N-2.
+  const impostaDueAnniPrima = calcolaDatiAnnoSicuro(
+    datiDellAnno(input, anno - 2).regimi,
+    anno - 2,
+    contributiVersatiEffettivi(datiDellAnno(input, anno - 2)),
+  ).totaleImposte
+  const accontiImposteVersatiPerAnnoPrecedente = accontiImpostaVersati(
+    datiAnnoPrec, anno - 1, impostaDueAnniPrima, input.rateazioniImposta,
+  )
 
   // ─── Saldi anno corrente ──────────────────────────────────────────────────
   // Gli acconti imposta restano un campo dedicato (l'imposta non è un contributo);
@@ -359,6 +398,9 @@ export function calcola(input: CalcoloInput): RisultatoCalcolo {
 
   const saldoContributiGS = Math.max(0, datiCorrente.totaleContributiSeparata - accontiGSDovuti)
   const saldoContributiEccArtComm = Math.max(0, datiCorrente.totaleContributiEccedenzaArtComm - accontiEccDovuti)
+  // Acconti dovuti oltre il dovuto dell'anno: la differenza è un credito.
+  const creditoContributiGS = Math.max(0, accontiGSDovuti - datiCorrente.totaleContributiSeparata)
+  const creditoContributiEccArtComm = Math.max(0, accontiEccDovuti - datiCorrente.totaleContributiEccedenzaArtComm)
 
   // ─── Saldi contributi anno PRECEDENTE (si versano nell'anno corrente) ──────
   // Stessa regola del saldo dell'anno corrente, traslata di un anno: dovuto di
@@ -429,8 +471,7 @@ export function calcola(input: CalcoloInput): RisultatoCalcolo {
     saldoContributiEccArtComm,
     totaleImposteCorrente: datiCorrente.totaleImposte,
     totaleImpostePrecedente: datiPrecedente.totaleImposte,
-    accontiImposteVersatiPerAnnoPrecedente:
-      (datiAnnoPrec.impostaAcconto1Versato ?? 0) + (datiAnnoPrec.impostaAcconto2Versato ?? 0),
+    accontiImposteVersatiPerAnnoPrecedente,
     // Dovuti PIENI di N-1: restano la base degli acconti dell'anno corrente
     // (metodo INPS/ADE), che NON si nettano degli acconti.
     totaleContributiSeparataPrecedente: datiPrecedente.totaleContributiSeparata,
@@ -469,6 +510,8 @@ export function calcola(input: CalcoloInput): RisultatoCalcolo {
     // mostrati a fianco dei dovuti per orientarsi su quanto pagato davvero.
     accontiGSVersatiRealiPerAnnoRif: accontoVersatoDaLista(datiAnnoRif, 'gs'),
     saldoContributiGSAnnoCorrente: saldoContributiGS,
+    creditoContributiGSAnnoCorrente: creditoContributiGS,
+    creditoContributiEccArtCommAnnoCorrente: creditoContributiEccArtComm,
     accontiEccArtCommVersatiPerAnnoRif: accontiEccDovuti,
     accontiEccArtCommVersatiRealiPerAnnoRif: accontoVersatoDaLista(datiAnnoRif, 'ecc'),
     saldoContributiEccArtCommAnnoCorrente: saldoContributiEccArtComm,

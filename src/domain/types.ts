@@ -414,6 +414,12 @@ export interface RisultatoCalcolo extends RisultatoAnno {
   /** Saldo G.S. anno corrente. */
   saldoContributiGSAnnoCorrente: number
 
+  /** Credito G.S. anno corrente: acconti dovuti oltre il dovuto dell'anno (0 se c'è un saldo). */
+  creditoContributiGSAnnoCorrente: number
+
+  /** Credito eccedenza Art/Comm anno corrente: acconti dovuti oltre il dovuto dell'anno (0 se c'è un saldo). */
+  creditoContributiEccArtCommAnnoCorrente: number
+
   /** Acconti eccedenza Art/Comm DOVUTI (metodo INPS) usati per il saldo. */
   accontiEccArtCommVersatiPerAnnoRif: number
 

@@ -237,6 +237,35 @@ export function calcolaPianoRateazione(
 }
 
 /**
+ * Quota CAPITALE di un versamento rateizzato, ricavata dalle rate effettivamente
+ * versate (un importo per rata, indice 0 = rata 1; null = non versata). Le rate
+ * comprendono interessi di rateazione e, con inizio a luglio, la maggiorazione
+ * 0,4% inglobata nelle quote: né gli uni né l'altra sono acconto/saldo. Da ogni
+ * rata si tolgono gli interessi del piano e si riporta la quota alla sola parte
+ * capitale (importoOriginario / (importoOriginario + maggiorazione)). Con le rate
+ * esattamente pari al piano restituisce l'importo originario. Le rate oltre il
+ * piano contano per intero; senza importo dovuto (piano non calcolabile) si
+ * somma quanto versato.
+ */
+export function capitaleVersatoRateizzato(
+  importoDovuto: number,
+  opzioni: OpzioniRateazione,
+  rateVersate: (number | null)[],
+): number {
+  const somma = rateVersate.reduce<number>((s, v) => s + (v ?? 0), 0)
+  if (!(importoDovuto > 0)) return somma
+  const piano = calcolaPianoRateazione(importoDovuto, opzioni)
+  const quotaCapitale = piano.importoOriginario / (piano.importoOriginario + piano.maggiorazione)
+  let totale = 0
+  rateVersate.forEach((v, i) => {
+    const importo = v ?? 0
+    const rata = piano.rate[i]
+    totale += rata ? Math.max(0, importo - rata.interessi) * quotaCapitale : importo
+  })
+  return Math.round(totale * 100) / 100
+}
+
+/**
  * Modalità di rateazione dedotta dalla chiave: le chiavi dei contributi INPS
  * ("gs-…", "ecc-…") seguono le regole INPS, tutte le altre quelle erariali.
  */

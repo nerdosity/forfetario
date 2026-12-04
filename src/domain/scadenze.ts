@@ -14,6 +14,10 @@ const QUOTA_ACCONTO_IMPOSTE = 0.5
 const QUOTA_ACCONTO_GS = 0.8
 const QUOTA_ACCONTO_ECC = 0.5
 
+/** Ciascun acconto d'imposta dovuto per un anno: 50% dell'imposta dell'anno precedente (0 sotto soglia). */
+export const accontoImpostaDovuto = (impostaAnnoPrecedente: number): number =>
+  impostaAnnoPrecedente > SOGLIA_ACCONTO ? impostaAnnoPrecedente * QUOTA_ACCONTO_IMPOSTE : 0
+
 const regimiConFissi = (regimi: Regime[]) =>
   regimi.filter((r) => r.tipo === 'artigiani' || r.tipo === 'commercianti')
 
@@ -629,11 +633,10 @@ export function calcolaScadenze({
     0,
     totaleImpostePrecedente - (accontiImposteVersatiPerAnnoPrecedente ?? 0),
   )
-  const accontoImposteAnnoCorrente =
-    totaleImpostePrecedente > SOGLIA_ACCONTO ? totaleImpostePrecedente * QUOTA_ACCONTO_IMPOSTE : 0
+  const accontoImposteAnnoCorrente = accontoImpostaDovuto(totaleImpostePrecedente)
 
   // Saldo e 1° acconto cadono lo stesso giorno ma sono due versamenti distinti
-  if (saldoImpostePrecedente > 0) {
+  if (saldoImpostePrecedente > 0.005) {
     pushRateizzabile({
       data: formattaScadenza(dCorr.saldoImposte, anno),
       descrizione: `Saldo imposta sostitutiva ${anno - 1}`,
@@ -696,7 +699,7 @@ export function calcolaScadenze({
     totaleImposteCorrente > SOGLIA_ACCONTO ? totaleImposteCorrente * QUOTA_ACCONTO_IMPOSTE : 0
 
   // Saldo e 1° acconto: righe separate (le date possono divergere)
-  if (saldoImposteDaVersare > 0) {
+  if (saldoImposteDaVersare > 0.005) {
     pushRateizzabile({
       data: formattaScadenza(dSucc.saldoImposte, annoSucc),
       descrizione: `Saldo imposta sostitutiva ${anno}`,

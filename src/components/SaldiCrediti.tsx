@@ -10,7 +10,7 @@ import {
 import type { RisultatoCalcolo } from '@/domain/types'
 import { Card, Tooltip } from '@/components/ui'
 import { formatEuro } from '@/domain/labels'
-import { theme, tableTheme } from '@/theme'
+import { theme, tableTheme, intentSurface } from '@/theme'
 
 interface Props {
   anno: number
@@ -74,6 +74,7 @@ export function SaldiCrediti({ anno, calcoli }: Props) {
       acconti: calcoli.accontiGSVersatiPerAnnoRif,
       accontiVersati: calcoli.accontiGSVersatiRealiPerAnnoRif,
       saldo: importoGs,
+      credito: calcoli.creditoContributiGSAnnoCorrente,
       nota: saldoGs?.nota,
     },
     {
@@ -82,6 +83,7 @@ export function SaldiCrediti({ anno, calcoli }: Props) {
       acconti: calcoli.accontiEccArtCommVersatiPerAnnoRif,
       accontiVersati: calcoli.accontiEccArtCommVersatiRealiPerAnnoRif,
       saldo: importoEcc,
+      credito: calcoli.creditoContributiEccArtCommAnnoCorrente,
       nota: saldoEcc?.nota,
     },
     {
@@ -107,6 +109,7 @@ export function SaldiCrediti({ anno, calcoli }: Props) {
 
   const totaleSaldi =
     calcoli.saldoImposteDaVersareAnnoCorrente + importoGs + importoEcc + calcoli.saldoEnpapAnnoCorrente
+  const totaleCrediti = righe.reduce((tot, r) => tot + (r.credito ?? 0), 0)
 
   // Conguagli per gestione: di-più versato sulle rate obbligatorie, scalabile sul
   // saldo. Letti dalle scadenze dell'anno successivo (dove il saldo porta
@@ -133,13 +136,26 @@ export function SaldiCrediti({ anno, calcoli }: Props) {
       iconIntent="cost"
       info={`Anno d'imposta ${anno}, per COMPETENZA: quanto è dovuto per il ${anno} e quanto resta da versare. Il saldo = dovuto del ${anno} meno gli acconti dovuti (metodo INPS, calcolati sui redditi del ${anno - 1}), non meno quanto hai pagato di cassa nel ${anno}. Saldo e 1° acconto del ${anno + 1} si versano a giugno ${anno + 1}. La sezione "Righi dichiarazione" ragiona invece per CASSA — quanto hai pagato nel ${anno} — quindi le cifre dei contributi non coincidono: è corretto.`}
     >
-      {/* Box totale in evidenza */}
-      <div className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 sm:px-5 sm:py-4">
-        <div>
-          <p className="text-sm font-medium text-red-700">Totale saldi da versare — anno d'imposta {anno}</p>
-          <p className="text-xs text-red-600/80">Da versare entro giugno {anno + 1}</p>
+      {/* Box totali in evidenza: saldi da versare e crediti */}
+      <div className="mb-5 grid gap-3 sm:grid-cols-2">
+        <div
+          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 sm:px-5 sm:py-4 ${intentSurface.cost.bg} ${intentSurface.cost.border}`}
+        >
+          <div>
+            <p className={`text-sm font-medium ${intentSurface.cost.text}`}>Saldi da versare</p>
+            <p className={`text-xs ${intentSurface.cost.label}`}>Anno d'imposta {anno}, entro giugno {anno + 1}</p>
+          </div>
+          <p className={`text-xl font-bold tabular-nums sm:text-2xl ${intentSurface.cost.text}`}>{formatEuro(totaleSaldi)}</p>
         </div>
-        <p className="text-xl font-bold tabular-nums text-red-700 sm:text-2xl">{formatEuro(totaleSaldi)}</p>
+        <div
+          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 sm:px-5 sm:py-4 ${intentSurface.income.bg} ${intentSurface.income.border}`}
+        >
+          <div>
+            <p className={`text-sm font-medium ${intentSurface.income.text}`}>Crediti</p>
+            <p className={`text-xs ${intentSurface.income.label}`}>Acconti oltre il dovuto {anno}, da compensare</p>
+          </div>
+          <p className={`text-xl font-bold tabular-nums sm:text-2xl ${intentSurface.income.text}`}>{formatEuro(totaleCrediti)}</p>
+        </div>
       </div>
 
       {righe.length > 0 ? (
