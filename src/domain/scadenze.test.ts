@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { versatoPerScadenza, scadenzaPagata, bilancioPagamenti, calcolaScadenze, importoScadenzePerTipo, stimaDaScadenze } from './scadenze'
 import { calcola } from './calcolo'
+import { bilancioConRiporto, riportiDaAnnoPrecedente } from './bilancio'
 import type { CalcoloInput, Regime, Scadenza, VersamentoContributo } from './types'
 
 function scadenza(over: Partial<Scadenza>): Scadenza {
@@ -752,5 +753,89 @@ describe('importoScadenzePerTipo / stimaDaScadenze', () => {
 
   it('la stima somma i tipi richiesti ignorando quelli senza scadenza', () => {
     expect(stimaDaScadenze(lista, 2026, ['ecc-acconto-2', 'fissi-1', 'gs-saldo'])).toBeCloseTo(450)
+  })
+})
+
+describe('bilancioConRiporto — credito dell\'anno precedente', () => {
+  const gs = (id: string): Regime => ({
+    id,
+    tipo: 'separata',
+    aliquota: 5,
+    coefficiente: 78,
+    meseInizio: 1, giornoInizio: 1,
+    meseFine: 12, giornoFine: 31,
+    fatturato: 30000,
+    riduzioneContributi: 'nessuna',
+  })
+  const anno = (regimi: Regime[], versamenti: VersamentoContributo[] = []) => ({
+    regimi,
+    modalitaContributi: 'dettaglio' as const,
+    contributiVersatiTotale: null,
+    contributiVersati: versamenti,
+    impostaSaldoVersato: null,
+    impostaAcconto1Versato: null,
+    impostaAcconto2Versato: null,
+  })
+  const mk = (v2025: VersamentoContributo[], v2026: VersamentoContributo[]): CalcoloInput => ({
+    anno: 2026,
+    anni: {
+      2024: anno([gs('a')]),
+      2025: anno([gs('b')], v2025),
+      2026: anno([gs('c')], v2026),
+    },
+    rateazioniImposta: {},
+  })
+  /** Versamenti pari al dovuto di ogni scadenza gestione separata (tipo = primo riferimento). */
+  const paga = (lista: Scadenza[], aggiusta: (s: Scadenza) => number = (s) => s.importo): VersamentoContributo[] =>
+    lista
+      .filter((s) => s.importo > 0.005 && s.riferimenti?.[0]?.startsWith('gs-'))
+      .map((s, i) => ({ id: `v${i}`, tipo: s.riferimenti![0] as VersamentoContributo['tipo'], descrizione: '', importo: aggiusta(s) }))
+  const CREDITO = 654.22
+
+  /** Anno 2025 con un acconto G.S. versato CREDITO in più; 2026 versato come da consigliato. */
+  const scenario = () => {
+    const base = mk([], [])
+    const v2025 = paga(calcola({ ...base, anno: 2025 }).scadenzeAnnoCorrente, (s) =>
+      s.riferimenti![0] === 'gs-acconto-1' ? s.importo + CREDITO : s.importo)
+    const conCredito2025 = mk(v2025, [])
+    const scad2026 = calcola(conCredito2025).scadenzeAnnoCorrente
+    const v2026 = paga(scad2026, (s) => (s.riferimenti![0] === 'gs-saldo' ? s.importo - CREDITO : s.importo))
+    const input2026 = mk(v2025, v2026)
+    return { input2026, scad2026: scad2026.filter((s) => s.importo > 0.005) }
+  }
+
+  it('il saldo scalato di un credito del 2025 non risulta "in meno" nel 2026', () => {
+    const { input2026, scad2026 } = scenario()
+    expect(bilancioPagamenti(scad2026, input2026).gs.saldo).toBeCloseTo(-CREDITO, 2)
+    const b = bilancioConRiporto(scad2026, input2026)
+    expect(b.gs.riporto).toBeCloseTo(CREDITO, 2)
+    expect(b.gs.saldo).toBeCloseTo(0, 2)
+    expect(b.artComm.riporto).toBe(0)
+  })
+
+  it('senza versamenti nel 2025 il riporto è zero e il bilancio resta quello semplice', () => {
+    const input2026 = mk([], paga(calcola(mk([], [])).scadenzeAnnoCorrente))
+    expect(riportiDaAnnoPrecedente(input2026)).toEqual({ artComm: 0, gs: 0 })
+    const scad = calcola(input2026).scadenzeAnnoCorrente.filter((s) => s.importo > 0.005)
+    expect(bilancioConRiporto(scad, input2026).gs.saldo).toBeCloseTo(bilancioPagamenti(scad, input2026).gs.saldo, 6)
+  })
+
+  it('un debito del 2025 (versato in meno) si riporta con segno negativo, le imposte no', () => {
+    const base = mk([], [])
+    const v2025 = paga(calcola({ ...base, anno: 2025 }).scadenzeAnnoCorrente, (s) => s.importo - 300)
+    const input2026 = { ...mk(v2025, []), anni: { ...mk(v2025, []).anni, 2025: { ...anno([gs('b')], v2025), impostaAcconto1Versato: 5000 } } }
+    const scad = calcola(input2026).scadenzeAnnoCorrente.filter((s) => s.importo > 0.005)
+    const b = bilancioConRiporto(scad, input2026)
+    expect(b.gs.riporto).toBeLessThan(-0.005)
+    expect(b.artComm.riporto).toBe(0)
+    expect(b.imposte.riporto).toBe(0)
+  })
+
+  it('un acconto 2025 versato in meno di 300 € riporta esattamente -300 € nel 2026 e ne aumenta il da versare', () => {
+    const base = mk([], [])
+    const v2025 = paga(calcola({ ...base, anno: 2025 }).scadenzeAnnoCorrente, (s) =>
+      s.riferimenti![0] === 'gs-acconto-1' ? s.importo - 300 : s.importo)
+    const input2026 = mk(v2025, [])
+    expect(riportiDaAnnoPrecedente(input2026)).toEqual({ artComm: 0, gs: expect.closeTo(-300, 2) })
   })
 })

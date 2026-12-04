@@ -201,9 +201,14 @@ export interface BilancioCategoria {
   dovuto: number
   /** Totale effettivamente versato. */
   pagato: number
-  /** pagato - dovuto: positivo = versato in più, negativo = in meno. */
+  /** Credito riportato dall'anno precedente (versato in più sulla stessa gestione); 0 se assente. */
+  riporto: number
+  /** pagato + riporto - dovuto: positivo = versato in più, negativo = in meno. */
   saldo: number
 }
+
+/** Gestioni su cui il credito dell'anno precedente si scala dal saldo e quindi si riporta. */
+export type CategoriaConRiporto = 'artComm' | 'gs'
 
 export interface BilancioAnno {
   /** Contributi artigiani/commercianti (fissi + eccedenza). */
@@ -220,9 +225,15 @@ export interface BilancioAnno {
  * imposte. Tenere le gestioni distinte è coerente con il conguaglio INPS, che
  * si applica per gestione senza mischiarle. Considera solo le scadenze
  * TRACCIABILI (con un versamento collegato); le altre sono escluse.
+ * `riporti` aggiunge al pagato il credito dell'anno prima per gestione (vedi
+ * bilancio.ts); senza, il saldo è il semplice pagato - dovuto dell'anno.
  */
-export function bilancioPagamenti(scadenze: Scadenza[], input: CalcoloInput): BilancioAnno {
-  const vuoto = (): BilancioCategoria => ({ dovuto: 0, pagato: 0, saldo: 0 })
+export function bilancioPagamenti(
+  scadenze: Scadenza[],
+  input: CalcoloInput,
+  riporti: Partial<Record<CategoriaConRiporto, number>> = {},
+): BilancioAnno {
+  const vuoto = (): BilancioCategoria => ({ dovuto: 0, pagato: 0, riporto: 0, saldo: 0 })
   const cat: Record<CategoriaBilancio, BilancioCategoria> = {
     artComm: vuoto(),
     gs: vuoto(),
@@ -236,7 +247,9 @@ export function bilancioPagamenti(scadenze: Scadenza[], input: CalcoloInput): Bi
     c.dovuto += s.importo
     c.pagato += versato
   }
-  for (const c of Object.values(cat)) c.saldo = c.pagato - c.dovuto
+  cat.artComm.riporto = riporti.artComm ?? 0
+  cat.gs.riporto = riporti.gs ?? 0
+  for (const c of Object.values(cat)) c.saldo = c.pagato + c.riporto - c.dovuto
   return cat
 }
 

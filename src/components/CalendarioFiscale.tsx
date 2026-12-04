@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Calendar, CalendarArrowDown, CalendarClock } from 'lucide-react'
 import {
   Badge,
@@ -12,6 +12,7 @@ import {
 } from 'flowbite-react'
 import type { CalcoloInput, OpzioniRateazione, RisultatoCalcolo, Scadenza } from '@/domain/types'
 import { scadenzaPagata, versatoPerScadenza, bilancioPagamenti, type BilancioCategoria } from '@/domain/scadenze'
+import { bilancioConRiporto } from '@/domain/bilancio'
 import { Card, Tooltip } from '@/components/ui'
 import { RateazioneModal } from '@/components/RateazioneModal'
 import { formatEuro } from '@/domain/labels'
@@ -121,7 +122,7 @@ function dettaglioUtile(s: Scadenza): string | null {
 }
 
 /** Riga del bilancio: categoria + dovuto/pagato + badge saldo (più/meno/in pari). */
-function RigaBilancio({ etichetta, cat }: { etichetta: string; cat: BilancioCategoria }) {
+function RigaBilancio({ etichetta, cat, annoRiporto }: { etichetta: string; cat: BilancioCategoria; annoRiporto: number }) {
   if (cat.dovuto < 0.005 && cat.pagato < 0.005) return null
   const inPari = Math.abs(cat.saldo) <= 1 // entro arrotondamento
   const colore = inPari ? 'success' : cat.saldo > 0 ? 'warning' : 'failure'
@@ -136,6 +137,8 @@ function RigaBilancio({ etichetta, cat }: { etichetta: string; cat: BilancioCate
       <span className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
         <span className="text-xs text-slate-400">
           dovuto {formatEuro(cat.dovuto)} · pagato {formatEuro(cat.pagato)}
+          {Math.abs(cat.riporto) > 0.01 &&
+            ` · riporto dal ${annoRiporto}: ${cat.riporto > 0 ? '+' : '−'}${formatEuro(Math.abs(cat.riporto))}`}
         </span>
         <Badge color={colore} className="w-fit">{testo}</Badge>
       </span>
@@ -152,8 +155,14 @@ function TabellaScadenze({ titolo, sottotitolo, scadenze, input, mostraBilancio,
   /** Apre il popup di rateazione per la scadenza (presente solo se gestita). */
   onRateizza?: (scadenza: Scadenza) => void
 }) {
+  const annoRiporto = input.anno - 1
   const totale = scadenze.reduce((s, x) => s + x.importo, 0)
-  const bilancio = bilancioPagamenti(scadenze, input)
+  // Il bilancio dell'anno di riferimento include il credito riportato dall'anno
+  // prima (calcolato dal motore); le altre tabelle usano il bilancio semplice.
+  const bilancio = useMemo(
+    () => (mostraBilancio ? bilancioConRiporto(scadenze, input) : bilancioPagamenti(scadenze, input)),
+    [mostraBilancio, scadenze, input],
+  )
   const hasBilancio =
     mostraBilancio &&
     (bilancio.artComm.dovuto > 0.005 || bilancio.gs.dovuto > 0.005 || bilancio.imposte.dovuto > 0.005)
@@ -297,13 +306,13 @@ function TabellaScadenze({ titolo, sottotitolo, scadenze, input, mostraBilancio,
         <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
           <p className={`${theme.groupLabel} mb-1`}>Bilancio pagamenti {titolo.replace('Scadenze ', '')}</p>
           <div className="divide-y divide-slate-200/70">
-            <RigaBilancio etichetta="Contributi artigiani/commercianti" cat={bilancio.artComm} />
-            <RigaBilancio etichetta="Contributi gestione separata" cat={bilancio.gs} />
-            <RigaBilancio etichetta="Imposta sostitutiva" cat={bilancio.imposte} />
+            <RigaBilancio etichetta="Contributi artigiani/commercianti" cat={bilancio.artComm} annoRiporto={annoRiporto} />
+            <RigaBilancio etichetta="Contributi gestione separata" cat={bilancio.gs} annoRiporto={annoRiporto} />
+            <RigaBilancio etichetta="Imposta sostitutiva" cat={bilancio.imposte} annoRiporto={annoRiporto} />
           </div>
           <p className="mt-2 text-xs text-slate-400">
-            Calcolato sulle voci con un versamento collegato, separato per gestione (il conguaglio INPS
-            si applica per gestione). Differenze entro ~1 € sono arrotondamenti F24.
+            Calcolato sulle voci con un versamento collegato, separato per gestione; il credito o il debito contributivo
+            dell'anno {annoRiporto} è riportato e sommato all'esito. Differenze entro ~1 € sono arrotondamenti F24.
           </p>
         </div>
       )}
