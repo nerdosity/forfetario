@@ -3,7 +3,7 @@ import type { CampoDichiarazione, RighiDichiarazione } from '@/domain/dichiarazi
 
 /**
  * PDF promemoria dei righi della dichiarazione (quadro LM forfettario, RS
- * contributi dedotti, RR contributi INPS). Tabellare e sobrio; si apre in una
+ * obblighi informativi, RR contributi INPS). Tabellare e sobrio; si apre in una
  * nuova scheda da cui salvare o stampare. Promemoria di compilazione, non un
  * modello presentabile.
  */

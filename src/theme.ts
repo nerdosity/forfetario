@@ -76,6 +76,10 @@ export const theme = {
   // Celle numeriche di tabella e riga di totale
   cellNumero: 'text-right tabular-nums whitespace-nowrap',
   tableTotalRow: 'border-t border-slate-200 bg-slate-50 font-semibold',
+  // Scelta a opzioni affiancate (es. destinazione di un credito)
+  choiceGroup: 'inline-flex overflow-hidden rounded-lg border border-slate-200 bg-white text-xs',
+  choiceItem: 'border-r border-slate-200 px-2.5 py-1 font-medium text-slate-600 transition-colors last:border-r-0 hover:bg-slate-50',
+  choiceItemActive: 'bg-blue-50 text-blue-700 hover:bg-blue-50',
   // Etichetta breve su una riga di tabella (es. nota di credito)
   tagInline: 'inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-600',
   // Messaggi di esito di un'azione

@@ -7,7 +7,7 @@ import {
   TableHeadCell,
   TableRow,
 } from 'flowbite-react'
-import type { RisultatoCalcolo } from '@/domain/types'
+import type { ChiaveCredito, DestinazioneCrediti, RisultatoCalcolo } from '@/domain/types'
 import { Card, Tooltip } from '@/components/ui'
 import { formatEuro } from '@/domain/labels'
 import { theme, tableTheme, intentSurface } from '@/theme'
@@ -15,6 +15,8 @@ import { theme, tableTheme, intentSurface } from '@/theme'
 interface Props {
   anno: number
   calcoli: RisultatoCalcolo
+  /** Destinazione scelta per i crediti dell'anno (sola lettura: si modifica in "Righi dichiarazione"). */
+  destinazioni?: DestinazioneCrediti
 }
 
 interface Riga {
@@ -26,6 +28,8 @@ interface Riga {
   accontiVersati: number
   saldo: number
   credito?: number
+  /** Credito a cui si riferisce la destinazione scelta. */
+  chiaveCredito?: ChiaveCredito
   /** Nota metodologica sul saldo (es. calcolato col fallback sugli acconti versati). */
   nota?: string
 }
@@ -51,7 +55,7 @@ function saldoDaScadenze(
 }
 
 /** Saldi e crediti dell'anno corrente (da versare o compensare nell'anno successivo). */
-export function SaldiCrediti({ anno, calcoli }: Props) {
+export function SaldiCrediti({ anno, calcoli, destinazioni }: Props) {
   // Saldi contributi: stessa fonte del calendario/F24. Se la scadenza non c'è
   // (saldo interamente coperto dagli acconti) il saldo è zero.
   const saldoGs = saldoDaScadenze(calcoli, anno, 'separata')
@@ -67,6 +71,7 @@ export function SaldiCrediti({ anno, calcoli }: Props) {
       accontiVersati: calcoli.accontiImposteEffettivamenteVersatiPerAnnoCorrente,
       saldo: calcoli.saldoImposteDaVersareAnnoCorrente,
       credito: calcoli.creditoImposteAnnoCorrente,
+      chiaveCredito: 'imposta' as const,
     },
     {
       voce: 'Contributi gestione separata',
@@ -75,6 +80,7 @@ export function SaldiCrediti({ anno, calcoli }: Props) {
       accontiVersati: calcoli.accontiGSVersatiRealiPerAnnoRif,
       saldo: importoGs,
       credito: calcoli.creditoContributiGSAnnoCorrente,
+      chiaveCredito: 'gs' as const,
       nota: saldoGs?.nota,
     },
     {
@@ -84,6 +90,7 @@ export function SaldiCrediti({ anno, calcoli }: Props) {
       accontiVersati: calcoli.accontiEccArtCommVersatiRealiPerAnnoRif,
       saldo: importoEcc,
       credito: calcoli.creditoContributiEccArtCommAnnoCorrente,
+      chiaveCredito: 'eccArtComm' as const,
       nota: saldoEcc?.nota,
     },
     {
@@ -201,6 +208,11 @@ export function SaldiCrediti({ anno, calcoli }: Props) {
                         ) : (
                           <span className={r.saldo > 0.005 ? 'text-red-700' : 'text-slate-400'}>
                             {formatEuro(r.saldo)}
+                          </span>
+                        )}
+                        {r.credito && r.credito > 0.005 && r.chiaveCredito && destinazioni?.[r.chiaveCredito] && (
+                          <span className={theme.tagInline}>
+                            {destinazioni[r.chiaveCredito] === 'rimborso' ? 'Rimborso' : 'Compensazione'}
                           </span>
                         )}
                         {r.nota && (

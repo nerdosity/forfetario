@@ -1,4 +1,4 @@
-import type { CalcoloInput, RisultatoCalcolo, TipoRegime } from '@/domain/types'
+import type { CalcoloInput, ChiaveCredito, DestinazioneCredito, RisultatoCalcolo, TipoRegime } from '@/domain/types'
 import { datiAnno as datiFiscaliAnno, contributoFissoAnno } from '@/data/taxData'
 import { versatiDaDettaglio, TIPI_ACCONTO } from '@/domain/contributi'
 import type { AnagraficaContribuente } from '@/data/anagraficaStorage'
@@ -6,15 +6,18 @@ import { generaCodeline } from '@/domain/codelineInps'
 
 /**
  * Righi della dichiarazione Redditi PF — quadro LM (regime forfettario,
- * sezione II), quadro RS (contributi previdenziali dedotti) e quadro RR
+ * sezione III), quadro RS (obblighi informativi) e quadro RR
  * (contributi INPS: sezione I artigiani/commercianti, sezione II gestione
  * separata), ricostruiti dai controlli ufficiali dell'Agenzia delle Entrate
  * (ControlliRPF, QuadroLM/QuadroRS) e dalle istruzioni INPS per il quadro RR.
  * I codici colonna corrispondono a quelli del modello.
  *
  * Semplificazione consapevole: l'app non gestisce CPB, perdite pregresse,
- * crediti esteri, aiuti di Stato né i crediti contributivi pregressi del
- * quadro RR (col. 15, 19–22, 31–36), quindi quei campi sono assenti o a zero;
+ * crediti esteri, aiuti di Stato, né le compensazioni già eseguite del
+ * quadro RR (col. 13, 15, 21–22, 26, 28, 31, 35–36), quindi quei campi sono
+ * assenti o a zero (i crediti pregressi di col. 20 e 34 sono stimati). La
+ * destinazione dei crediti dell'anno (rimborso o compensazione: RX31 col. 4–5,
+ * RR col. 18–19, 32–33, RR8 col. 2–3) si riporta solo se l'utente l'ha scelta;
  * il documento prodotto è un PROMEMORIA di compilazione, non sostituisce la
  * dichiarazione.
  */
@@ -48,6 +51,8 @@ export interface CampoDichiarazione {
   valore: number | string
   /** Nota esplicativa (formula, origine del dato). */
   nota?: string
+  /** Presente sulle righe di un credito dell'anno: l'interfaccia vi mostra la scelta di destinazione. */
+  credito?: ChiaveCredito
 }
 
 /** Un rigo LM relativo a una singola attività (modulo). */
@@ -61,7 +66,11 @@ interface ModuloLM {
 
 /** Blocco della sezione I del quadro RR per una gestione artigiani/commercianti. */
 export interface SezioneRRGestione {
-  /** Rigo del modello che ospita la posizione (RR2 la prima, RR3 la seconda). */
+  /**
+   * Rigo del modello che ospita la posizione del titolare: RR2. Con due
+   * gestioni si compilano due quadri RR distinti (ognuno con il proprio RR1),
+   * quindi il rigo è RR2 in entrambi.
+   */
   rigo: string
   gestione: 'artigiani' | 'commercianti'
   campi: CampoDichiarazione[]
@@ -73,7 +82,7 @@ export interface RighiDichiarazione {
   moduliLM: ModuloLM[]
   /** Righi LM di riepilogo (somma su tutti i moduli) e liquidazione imposta. */
   riepilogoLM: CampoDichiarazione[]
-  /** Riepilogo deduzione contributi: LM35 (dedotti) + eventuale RP26 cod. 76. */
+  /** Riepilogo deduzione contributi: LM35 col. 2 (dedotti) + eventuale eccedenza LM49 (da riportare in RP21), più gli obblighi informativi RS. */
   quadroRS: CampoDichiarazione[]
   /** Quadro RR sezione I: un blocco per gestione artigiani/commercianti attiva. */
   quadroRRArtComm: SezioneRRGestione[]
@@ -85,6 +94,83 @@ export interface RighiDichiarazione {
 
 /** Arrotonda all'unità di euro, come richiesto dal modello dichiarativo. */
 const eu = (n: number): number => Math.round(n)
+
+/** Importo minimo ammesso nelle colonne 4 e 5 del rigo RX31 (art. 1 c. 137 L. 266/2005). */
+const MINIMO_RX = 12
+
+/**
+ * Campo di destinazione di un credito contributivo (rimborso o compensazione
+ * in F24), nelle colonne indicate. Assente se l'utente non ha scelto.
+ */
+function campoDestinazioneContributi(
+  rigo: string,
+  dest: DestinazioneCredito | undefined,
+  colonne: { rimborso: number; compensazione: number },
+  importo: number,
+  anno: number,
+  descrizioneCredito: string,
+): CampoDichiarazione[] {
+  if (!dest) return []
+  return [
+    dest === 'rimborso'
+      ? {
+          rigo,
+          colonna: colonne.rimborso,
+          descrizione: `Credito ${descrizioneCredito} di cui si chiede il rimborso`,
+          valore: importo,
+          nota: "Scelta dai dati: rimborso. Va presentata anche specifica istanza all'INPS.",
+        }
+      : {
+          rigo,
+          colonna: colonne.compensazione,
+          descrizione: `Credito ${descrizioneCredito} da utilizzare in compensazione`,
+          valore: importo,
+          nota: `Scelta dai dati: compensazione. Il credito va esposto sul modello F24 con l'indicazione dell'anno ${anno}.`,
+        },
+  ]
+}
+
+/**
+ * Quadro RX sezione I, rigo RX31 (imposta sostitutiva forfettari): col. 2 il
+ * credito risultante dalla dichiarazione (LM47) e, secondo la scelta, col. 4
+ * (rimborso) o col. 5 (compensazione). Importi inferiori a 12 euro non sono
+ * ammessi nelle col. 4 e 5: in quel caso la colonna non si compila.
+ */
+function campiRX31(credito: number, dest: DestinazioneCredito | undefined): CampoDichiarazione[] {
+  if (credito <= 0) return []
+  const campi: CampoDichiarazione[] = [
+    {
+      rigo: 'RX31',
+      colonna: 2,
+      descrizione: 'Importo a credito risultante dalla dichiarazione',
+      valore: credito,
+      nota: 'Importo del rigo LM47. La somma delle col. 2 e 3 va ripartita tra le col. 4 e 5.',
+    },
+  ]
+  if (!dest) return campi
+  const colonna = dest === 'rimborso' ? 4 : 5
+  const descrizione = dest === 'rimborso' ? 'Credito di cui si chiede il rimborso' : 'Credito da utilizzare in compensazione'
+  campi.push(
+    credito < MINIMO_RX
+      ? {
+          rigo: 'RX31',
+          colonna,
+          descrizione,
+          valore: 'non compilare',
+          nota: `Credito di ${credito} euro: l'importo indicato nelle col. 4 e 5 non può essere inferiore a ${MINIMO_RX} euro (art. 1 c. 137 L. 266/2005), quindi la colonna non si compila.`,
+        }
+      : {
+          rigo: 'RX31',
+          colonna,
+          descrizione,
+          valore: credito,
+          nota: dest === 'rimborso'
+            ? 'Scelta dai dati: rimborso.'
+            : "Scelta dai dati: compensazione con il modello F24 (art. 17 D.Lgs. 241/1997) o in diminuzione dell'imposta dovuta per i periodi successivi.",
+        },
+  )
+  return campi
+}
 
 /**
  * Costruisce i righi della dichiarazione dai risultati del calcolo.
@@ -182,9 +268,9 @@ export function generaRighiDichiarazione(
     ? regimi.reduce((s, r) => s + r.imponibileLordoRegime * r.aliquota, 0) / redditoLordoTotale
     : 15
   const lm39 = eu((lm36 * aliquotaMedia) / 100)
-  const lm44 = eu(calcoli.accontiImposteEffettivamenteVersatiPerAnnoCorrente)
-  const lm46 = Math.max(0, lm39 - lm44)
-  const lm47 = Math.max(0, lm44 - lm39)
+  const lm45 = eu(calcoli.accontiImposteEffettivamenteVersatiPerAnnoCorrente)
+  const lm46 = Math.max(0, lm39 - lm45)
+  const lm47 = Math.max(0, lm45 - lm39)
   const etichettaAliquota = aliquotaMedia % 1 === 0 ? String(aliquotaMedia) : aliquotaMedia.toFixed(2).replace('.', ',')
 
   // Contributi dedotti effettivamente: non possono superare il reddito lordo (LM35 ≤ LM34)
@@ -208,15 +294,15 @@ export function generaRighiDichiarazione(
         `scheda ${anno}. Comprende quindi il saldo della competenza ${anno - 1} versato a giugno ${anno} ` +
         `insieme agli acconti di competenza ${anno}: si deduce ciò che è uscito nell'anno, a prescindere ` +
         `dall'anno di competenza. Per questo la cifra NON coincide con quella di "Saldi e crediti", che ` +
-        `ragiona per competenza (quanto è dovuto per il ${anno}): entrambe sono corrette. Vedi anche quadro RS.`,
+        `ragiona per competenza (quanto è dovuto per il ${anno}): entrambe sono corrette. L'eventuale eccedenza sul reddito va in LM49.`,
     },
     {
       rigo: 'LM36',
       colonna: 1,
-      descrizione: 'Reddito netto (LM34 - LM35)',
+      descrizione: 'Reddito netto (LM34 col. 3 - LM35 col. 2)',
       valore: lm36,
       nota: lm35 > lm34
-        ? `Contributi dedotti limitati a ${lm34} (non superano il reddito lordo); l'eccedenza ${lm35 - lm34} va nel quadro RS.`
+        ? `Contributi dedotti limitati a ${lm34} (non superano il reddito lordo); l'eccedenza ${lm35 - lm34} va nel rigo LM49.`
         : `${lm34} - ${contributiDeducibiliEffettivi} (calcolo sugli importi arrotondati, come nel modello).`,
     },
     {
@@ -236,58 +322,60 @@ export function generaRighiDichiarazione(
     {
       rigo: 'LM42',
       colonna: 1,
-      descrizione: 'Totale imposta sostitutiva',
+      descrizione: 'Differenza (imposta sostitutiva al netto di crediti e ritenute)',
       valore: lm39,
-      nota: 'Coincide con LM39 in assenza di altri redditi LM.',
+      nota: 'LM11 + LM39 - LM40 col. 41 - LM41. L\'app non gestisce regime di vantaggio (LM11), crediti d\'imposta (LM40) e ritenute (LM41): coincide con LM39.',
     },
     {
-      rigo: 'LM44',
-      colonna: 1,
+      rigo: 'LM45',
+      colonna: 2,
       descrizione: 'Acconti versati',
-      valore: lm44,
-      nota: '1° + 2° acconto imposta sostitutiva versati per l\'anno.',
+      valore: lm45,
+      nota: '1° + 2° acconto imposta sostitutiva versati per l\'anno (codici tributo 1790 e 1791 del F24).',
     },
     {
       rigo: 'LM46',
       colonna: 1,
       descrizione: 'Imposta a debito (saldo)',
       valore: lm46,
-      nota: 'LM42 - acconti, se positivo. Da versare a saldo.',
+      nota: 'LM42 - LM43 + LM44 - LM45 col. 2, se positivo (LM43 e LM44 a zero: l\'app non gestisce le eccedenze della precedente dichiarazione). Da versare a saldo e da riportare in RX31 col. 1.',
     },
     {
       rigo: 'LM47',
       colonna: 1,
       descrizione: 'Imposta a credito',
       valore: lm47,
-      nota: 'Acconti - LM42, se positivo. A credito.',
+      nota: 'Risultato negativo di LM42 - LM43 + LM44 - LM45 col. 2, in valore assoluto (LM43 e LM44 a zero). A credito, da riportare in RX31 col. 2.',
+      ...(lm47 > 0 ? { credito: 'imposta' as const } : {}),
     },
+    ...campiRX31(lm47, input.anni[anno]?.destinazioneCrediti?.imposta),
   ]
 
   // ── Contributi previdenziali: riepilogo della deduzione ──────────────────
   // La parte di contributi versati che supera il reddito del forfettario non
-  // entra in LM35 (deduzione limitata a LM34): non si perde, si può dedurre dal
-  // reddito complessivo nel quadro RP, rigo RP26, codice onere 76 — solo se si
-  // hanno altri redditi IRPEF. NB: questo NON è il caso dei contributi versati
+  // trova capienza (LM35 col. 2 ≤ LM34 col. 3): l'eccedenza si indica in LM49 e
+  // si può dedurre dal reddito complessivo (art. 10 TUIR) riportandola nel rigo
+  // RP21 del quadro RP — solo se si hanno altri redditi IRPEF. NB: questo NON è il caso dei contributi versati
   // in più del dovuto (es. acconti sul minimale poi ridotti al 35%), che sono
   // un credito INPS gestito nel cassetto previdenziale, fuori dalla dichiarazione.
   const contributiSenzaCapienza = Math.max(0, lm35 - lm34)
   const quadroRS: CampoDichiarazione[] = [
     {
       rigo: 'LM35',
-      colonna: 1,
-      descrizione: 'Contributi previdenziali versati e dedotti',
+      colonna: 2,
+      descrizione: 'Contributi previdenziali che trovano capienza nel reddito',
       valore: contributiDeducibiliEffettivi,
       nota:
         `Contributi INPS pagati nel ${anno} per cassa (dalla scheda ${anno}), dedotti dal reddito ` +
         'forfettario (max = reddito lordo).',
     },
     {
-      rigo: 'RP26',
-      descrizione: 'Contributi senza capienza nel forfettario (cod. 76)',
+      rigo: 'LM49',
+      descrizione: 'Eccedenza contributi senza capienza nel reddito forfettario',
       valore: contributiSenzaCapienza,
       nota: contributiSenzaCapienza > 0
-        ? 'La parte di contributi che supera il reddito forfettario va nel quadro RP rigo RP26 con codice onere 76, deducibile dal reddito complessivo se hai altri redditi IRPEF.'
-        : 'Nessun contributo eccede il reddito: tutto dedotto in LM35.',
+        ? 'LM35 col. 1 - LM35 col. 2. L\'eccedenza è deducibile dal reddito complessivo (art. 10 TUIR) e va riportata nel rigo RP21 del quadro RP, se hai altri redditi IRPEF.'
+        : 'Nessun contributo eccede il reddito: tutto dedotto in LM35 col. 2.',
     },
     {
       rigo: 'RS375–382',
@@ -360,9 +448,12 @@ function generaQuadroRRArtComm(
   // Con entrambe le gestioni nello stesso anno i versamenti tipizzati non
   // distinguono a quale posizione appartengono: si lascia all'utente.
   const piuGestioni = gestioni.length > 1
+  const destEcc = datiN?.destinazioneCrediti?.eccArtComm
 
-  return gestioni.map((gestione, idx) => {
-    const rigo = `RR${2 + idx}`
+  return gestioni.map((gestione) => {
+    // Due gestioni = due quadri RR distinti (istruzioni quadro RR sez. I): in
+    // ciascuno il titolare è nel rigo RR2.
+    const rigo = 'RR2'
     const periodi = calcoli.dettagliRegimiCalcolati.filter((r) => r.tipo === gestione)
     const mesi = periodi.reduce((s, r) => s + r.mesiRegime, 0)
     const meseDal = Math.min(...periodi.map((r) => r.meseInizio))
@@ -552,8 +643,16 @@ function generaQuadroRRArtComm(
             colonna: 17,
             descrizione: 'Contributo a credito sul reddito minimale',
             valore: -diff,
-            nota: 'Col. 14 − col. 11 − col. 12. Decidi tu la destinazione: rimborso (col. 18), compensazione in F24 (col. 19) o nulla per lasciarlo in autoconguaglio INPS.',
+            nota: destEcc
+              ? 'Col. 14 − col. 11 − col. 12. Destinazione scelta nei dati, riportata nelle col. 18–19.'
+              : 'Col. 14 − col. 11 − col. 12. Decidi tu la destinazione: rimborso (col. 18), compensazione in F24 (col. 19) o nulla per lasciarlo in autoconguaglio INPS.',
+            credito: 'eccArtComm',
           })
+      if (diff < 0) {
+        campi.push(
+          ...campoDestinazioneContributi(rigo, destEcc, { rimborso: 18, compensazione: 19 }, -diff, anno, 'sul minimale'),
+        )
+      }
     }
 
     if (creditoPrecMinimale > 0) {
@@ -607,8 +706,16 @@ function generaQuadroRRArtComm(
             colonna: 30,
             descrizione: 'Contributo a credito sul reddito che eccede il minimale',
             valore: -diff,
-            nota: 'Col. 27 − col. 25: acconti versati oltre il dovuto. Decidi tu la destinazione: rimborso (col. 32), compensazione in F24 (col. 33) o nulla per lasciarlo in autoconguaglio INPS.',
+            nota: destEcc
+              ? 'Col. 27 − col. 25: acconti versati oltre il dovuto. Destinazione scelta nei dati, riportata nelle col. 32–33.'
+              : 'Col. 27 − col. 25: acconti versati oltre il dovuto. Decidi tu la destinazione: rimborso (col. 32), compensazione in F24 (col. 33) o nulla per lasciarlo in autoconguaglio INPS.',
+            credito: 'eccArtComm',
           })
+      if (diff < 0) {
+        campi.push(
+          ...campoDestinazioneContributi(rigo, destEcc, { rimborso: 32, compensazione: 33 }, -diff, anno, "sull'eccedenza"),
+        )
+      }
     }
 
     if (creditoPrecEccedenza > 0) {
@@ -647,6 +754,7 @@ function generaQuadroRRSeparata(
   const aliquota = periodi[0].aliquotaContributi
   const dovuto = calcoli.totaleContributiSeparata
   const acconti = versatiDaDettaglio(input.anni[anno], TIPI_ACCONTO.gs)
+  const destGs = input.anni[anno]?.destinazioneCrediti?.gs
 
   const campi: CampoDichiarazione[] = [
     {
@@ -686,8 +794,16 @@ function generaQuadroRRSeparata(
           rigo: 'RR8',
           descrizione: 'Contributo a credito',
           valore: -diff,
-          nota: 'Acconti versati − contributo dovuto: a rimborso, in compensazione F24 o in autoconguaglio.',
+          nota: destGs
+            ? 'Acconti versati − contributo dovuto. Destinazione scelta nei dati, riportata in RR8 col. 2–3.'
+            : 'Acconti versati − contributo dovuto: a rimborso, in compensazione F24 o in autoconguaglio.',
+          credito: 'gs',
         })
+    if (diff < 0) {
+      campi.push(
+        ...campoDestinazioneContributi('RR8', destGs, { rimborso: 3, compensazione: 2 }, -diff, anno, 'gestione separata'),
+      )
+    }
   }
 
   return campi

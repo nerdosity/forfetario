@@ -24,6 +24,7 @@ import { Termini } from '@/components/Termini'
 import { calcola } from '@/domain/calcolo'
 import { haDatiPerDichiarazione } from '@/domain/dichiarazione'
 import type { CalcoloInput } from '@/domain/types'
+import { datiDellAnno } from '@/domain/types'
 import { anniDisponibili } from '@/data/taxData'
 import { caricaInput, salvaInput } from '@/data/inputStorage'
 import { caricaAnagrafica, salvaAnagrafica } from '@/data/anagraficaStorage'
@@ -222,9 +223,25 @@ export default function App() {
             }
           />
         )}
-        {tab === 'saldi' && <SaldiCrediti anno={input.anno} calcoli={calcoli} />}
+        {tab === 'saldi' && <SaldiCrediti anno={input.anno} calcoli={calcoli} destinazioni={input.anni[input.anno]?.destinazioneCrediti} />}
         {tab === 'dichiarazione' && hasDatiDichiarazione && (
-          <Dichiarazione anno={input.anno} calcoli={calcoli} input={input} anagrafica={anagrafica} />
+          <Dichiarazione
+            anno={input.anno}
+            calcoli={calcoli}
+            input={input}
+            anagrafica={anagrafica}
+            onChangeDestinazione={(chiave, valore) =>
+              setInput((p) => {
+                const dati = datiDellAnno(p, p.anno)
+                const destinazione = { ...dati.destinazioneCrediti }
+                if (valore) destinazione[chiave] = valore
+                else delete destinazione[chiave]
+                const { destinazioneCrediti: _vecchia, ...resto } = dati
+                const nuovo = Object.keys(destinazione).length > 0 ? { ...resto, destinazioneCrediti: destinazione } : resto
+                return { ...p, anni: { ...p.anni, [p.anno]: nuovo } }
+              })
+            }
+          />
         )}
         {tab === 'f24' && (
           <F24Page anno={input.anno} calcoli={calcoli} input={input} anagrafica={anagrafica} onVaiAiDati={() => setTab('dati')} />

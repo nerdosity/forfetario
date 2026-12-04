@@ -292,7 +292,23 @@ export interface DatiAnno {
 
   /** Fatture emesse importate da file FatturaPA, di data compresa in quest'anno. */
   fatture?: FatturaImportata[]
+
+  /**
+   * Scelta dell'utente sulla destinazione dei crediti dell'anno d'imposta (solo
+   * riportata nei righi della dichiarazione: non modifica alcun importo calcolato).
+   * Chiave assente = nessuna scelta.
+   */
+  destinazioneCrediti?: DestinazioneCrediti
 }
+
+/** Destinazione di un credito: utilizzo in compensazione o richiesta di rimborso. */
+export type DestinazioneCredito = 'compensazione' | 'rimborso'
+
+/** Chiave di un credito per cui si sceglie la destinazione. */
+export type ChiaveCredito = 'imposta' | 'eccArtComm' | 'gs'
+
+/** Destinazioni scelte per i crediti dell'anno (imposta sostitutiva, contributi Art/Comm, gestione separata). */
+export type DestinazioneCrediti = Partial<Record<ChiaveCredito, DestinazioneCredito>>
 
 /** DatiAnno vuoto (un solo regime vuoto, nessun versamento). */
 export function datiAnnoVuoto(regimi: Regime[]): DatiAnno {

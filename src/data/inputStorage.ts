@@ -1,4 +1,4 @@
-import type { CalcoloInput, DatiAnno, FatturaImportata, InizioAttivita, OpzioniRateazione, Regime, TipoVersamento, VersamentoContributo } from '@/domain/types'
+import type { CalcoloInput, DatiAnno, DestinazioneCrediti, FatturaImportata, InizioAttivita, OpzioniRateazione, Regime, TipoVersamento, VersamentoContributo } from '@/domain/types'
 import { datiAnnoVuoto } from '@/domain/types'
 import { regimeVuoto, versamentoVuoto } from '@/domain/regimeFactory'
 import { normalizzaOpzioni, rateazioneNeutra } from '@/domain/rateazione'
@@ -148,6 +148,17 @@ function normalizzaFatture(raw: unknown, anno: number | null): FatturaImportata[
   return unisciFatture(undefined, valide).fatture
 }
 
+/** Normalizza la scelta di destinazione dei crediti; undefined se nessuna scelta valida. */
+function normalizzaDestinazioneCrediti(raw: unknown): DestinazioneCrediti | undefined {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined
+  const o = raw as Record<string, unknown>
+  const out: DestinazioneCrediti = {}
+  for (const k of ['imposta', 'eccArtComm', 'gs'] as const) {
+    if (o[k] === 'compensazione' || o[k] === 'rimborso') out[k] = o[k]
+  }
+  return Object.keys(out).length > 0 ? out : undefined
+}
+
 /** Ricostruisce un DatiAnno valido da dati grezzi. */
 function normalizzaDatiAnno(raw: unknown, anno: number | null = null): DatiAnno {
   const base = datiAnnoVuoto([regimeVuoto()])
@@ -156,6 +167,7 @@ function normalizzaDatiAnno(raw: unknown, anno: number | null = null): DatiAnno 
   const impostaSaldoVersatoRate = normalizzaRateImposta(o.impostaSaldoVersatoRate)
   const impostaAcconto1VersatoRate = normalizzaRateImposta(o.impostaAcconto1VersatoRate)
   const fatture = normalizzaFatture(o.fatture, anno)
+  const destinazioneCrediti = normalizzaDestinazioneCrediti(o.destinazioneCrediti)
   return {
     regimi: normalizzaRegimi(o.regimi),
     modalitaContributi: o.modalitaContributi === 'dettaglio' ? 'dettaglio' : 'totale',
@@ -167,6 +179,7 @@ function normalizzaDatiAnno(raw: unknown, anno: number | null = null): DatiAnno 
     ...(impostaSaldoVersatoRate ? { impostaSaldoVersatoRate } : {}),
     ...(impostaAcconto1VersatoRate ? { impostaAcconto1VersatoRate } : {}),
     ...(fatture ? { fatture } : {}),
+    ...(destinazioneCrediti ? { destinazioneCrediti } : {}),
   }
 }
 

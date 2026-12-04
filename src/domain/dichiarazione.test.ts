@@ -168,7 +168,7 @@ describe('quadro RR sezione I — casi particolari', () => {
     const input = mkInput([artigiano2025, comm], { versamenti2025: [v('fissi-1', 700)] })
     const righi = generaRighiDichiarazione(calcola(input), 2025, input)
     expect(righi.quadroRRArtComm).toHaveLength(2)
-    expect(righi.quadroRRArtComm[1].rigo).toBe('RR3')
+    expect(righi.quadroRRArtComm[1].rigo).toBe('RR2') // due quadri RR distinti, titolare in RR2
     for (const sezione of righi.quadroRRArtComm) {
       expect(campo(sezione.campi, 14)?.valore).toBe('da inserire')
       expect(campo(sezione.campi, 27)?.valore).toBe('da inserire')
@@ -269,7 +269,7 @@ describe('riepilogo LM — aritmetica sugli importi arrotondati del modello', ()
     expect(rigo('LM35')?.valore).toBe(7491)
     expect(rigo('LM36')?.valore).toBe(34555 - 7491) // 27.064, non 27.063
     expect(rigo('LM39')?.valore).toBe(Math.round(27064 * 0.15)) // 4.060
-    expect(rigo('LM44')?.valore).toBe(3067)
+    expect(rigo('LM45')?.valore).toBe(3067)
     expect(rigo('LM46')?.valore).toBe(4060 - 3067) // 993
   })
 })
@@ -421,5 +421,59 @@ describe('cassa vs competenza — la scheda 2025 muove solo la dichiarazione', (
     const saldo = saldoCompetenza(calcoli, 2025, 'successivo')
     expect(saldo?.importo).toBeCloseTo(DOVUTO_GS - 762.63, 2) // 4.477,44
     expect(saldo?.nota).toMatch(/acconti versati/i)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Destinazione dei crediti (rimborso / compensazione)
+// ---------------------------------------------------------------------------
+
+describe('destinazione dei crediti', () => {
+  const regimeLM: Regime = { ...artigiano2025, coefficiente: 67, fatturato: 51574 }
+  /** LM39 = 4.060: con acconti totali `acconti` il credito LM47 è acconti − 4.060. */
+  function inputConAcconti(acconti: number, dest?: NonNullable<DatiAnno['destinazioneCrediti']>): CalcoloInput {
+    const input = mkInput([regimeLM])
+    input.anni[2025].modalitaContributi = 'totale'
+    input.anni[2025].contributiVersatiTotale = 7491.3
+    input.anni[2025].impostaAcconto1Versato = acconti / 2
+    input.anni[2025].impostaAcconto2Versato = acconti / 2
+    if (dest) input.anni[2025].destinazioneCrediti = dest
+    return input
+  }
+  const rx = (input: CalcoloInput) =>
+    generaRighiDichiarazione(calcola(input), 2025, input).riepilogoLM.filter((c) => c.rigo === 'RX31')
+
+  it('imposta: RX31 col. 2 sempre, col. 4 o 5 solo con la scelta; senza scelta nessuna colonna', () => {
+    expect(rx(inputConAcconti(6000)).map((c) => c.colonna)).toEqual([2])
+    const rimborso = rx(inputConAcconti(6000, { imposta: 'rimborso' }))
+    expect(rimborso.map((c) => [c.colonna, c.valore])).toEqual([[2, 1940], [4, 1940]])
+    const compensazione = rx(inputConAcconti(6000, { imposta: 'compensazione' }))
+    expect(compensazione.map((c) => [c.colonna, c.valore])).toEqual([[2, 1940], [5, 1940]])
+  })
+
+  it('imposta: credito sotto i 12 euro non valorizza le colonne 4 e 5 e lo spiega', () => {
+    const campi = rx(inputConAcconti(4070, { imposta: 'rimborso' }))
+    expect(campi[0].valore).toBe(10)
+    expect(campi[1].colonna).toBe(4)
+    expect(typeof campi[1].valore).toBe('string')
+    expect(campi[1].nota).toMatch(/12 euro/)
+  })
+
+  it('contributi eccedenza: col. 32 (rimborso) o 33 (compensazione), senza scelta resta la nota', () => {
+    const base = () => mkInput([artigiano2025], {
+      versamenti2025: [v('ecc-acconto-1', 1500), v('ecc-acconto-2', 1500)],
+    })
+    const campiRR = (dest?: 'rimborso' | 'compensazione') => {
+      const input = base()
+      if (dest) input.anni[2025].destinazioneCrediti = { eccArtComm: dest }
+      return generaRighiDichiarazione(calcola(input), 2025, input).quadroRRArtComm[0].campi
+    }
+    expect(campo(campiRR('rimborso'), 32)?.valore).toBe(3000 - 1973)
+    expect(campo(campiRR('rimborso'), 33)).toBeUndefined()
+    expect(campo(campiRR('compensazione'), 33)?.valore).toBe(3000 - 1973)
+    const senza = campiRR()
+    expect(campo(senza, 32)).toBeUndefined()
+    expect(campo(senza, 33)).toBeUndefined()
+    expect(campo(senza, 30)?.nota).toMatch(/Decidi tu la destinazione/)
   })
 })

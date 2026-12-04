@@ -1,9 +1,9 @@
 import { FileSpreadsheet, ExternalLink } from 'lucide-react'
 import { Button, Table, TableBody, TableCell, TableHead, TableHeadCell, TableRow } from 'flowbite-react'
-import type { CalcoloInput, RisultatoCalcolo } from '@/domain/types'
+import type { CalcoloInput, ChiaveCredito, DestinazioneCredito, RisultatoCalcolo } from '@/domain/types'
 import type { AnagraficaContribuente } from '@/data/anagraficaStorage'
 import { generaRighiDichiarazione, type CampoDichiarazione } from '@/domain/dichiarazione'
-import { Card, Tooltip } from '@/components/ui'
+import { Card, SceltaDestinazione, Tooltip } from '@/components/ui'
 import { formatEuro } from '@/domain/labels'
 import { theme, tableTheme } from '@/theme'
 
@@ -12,6 +12,8 @@ interface Props {
   calcoli: RisultatoCalcolo
   input: CalcoloInput
   anagrafica: AnagraficaContribuente
+  /** Salva la scelta di destinazione di un credito dell'anno (undefined = nessuna scelta). */
+  onChangeDestinazione: (chiave: ChiaveCredito, valore: DestinazioneCredito | undefined) => void
 }
 
 /** Mostra un valore di campo: euro se numero, testo (es. "da inserire") altrimenti. */
@@ -23,7 +25,17 @@ function ValoreCampo({ valore }: { valore: number | string }) {
 }
 
 /** Tabella di righi (rigo · colonna · descrizione · valore) con tooltip nota. */
-function TabellaRighi({ titolo, righi }: { titolo: string; righi: CampoDichiarazione[] }) {
+function TabellaRighi({
+  titolo,
+  righi,
+  destinazioni,
+  onChangeDestinazione,
+}: {
+  titolo: string
+  righi: CampoDichiarazione[]
+  destinazioni: Partial<Record<ChiaveCredito, DestinazioneCredito>>
+  onChangeDestinazione: Props['onChangeDestinazione']
+}) {
   return (
     <div>
       <p className={`${theme.groupLabel} mb-2`}>{titolo}</p>
@@ -50,6 +62,15 @@ function TabellaRighi({ titolo, righi }: { titolo: string; righi: CampoDichiaraz
                     </span>
                   )}
                 </span>
+                {c.credito && (
+                  <div className="mt-1.5">
+                    <SceltaDestinazione
+                      label={c.descrizione}
+                      value={destinazioni[c.credito]}
+                      onChange={(v) => onChangeDestinazione(c.credito!, v)}
+                    />
+                  </div>
+                )}
               </TableCell>
               <TableCell className="whitespace-nowrap py-2.5 text-right tabular-nums">
                 <ValoreCampo valore={c.valore} />
@@ -64,12 +85,14 @@ function TabellaRighi({ titolo, righi }: { titolo: string; righi: CampoDichiaraz
 
 /**
  * Pannello "Righi dichiarazione": traduce i calcoli nei campi dei quadri LM
- * (forfettario), RS (contributi dedotti) e RR (contributi INPS dovuti/versati)
+ * (forfettario), RS (obblighi informativi) e RR (contributi INPS dovuti/versati)
  * da riportare nei Redditi PF. Apre il PDF promemoria in una nuova scheda.
  */
 
-export function Dichiarazione({ anno, calcoli, input, anagrafica }: Props) {
+export function Dichiarazione({ anno, calcoli, input, anagrafica, onChangeDestinazione }: Props) {
   const righi = generaRighiDichiarazione(calcoli, anno, input, anagrafica)
+  const destinazioni = input.anni[anno]?.destinazioneCrediti ?? {}
+  const comuni = { destinazioni, onChangeDestinazione }
 
   const apriPdf = async () => {
     const scheda = window.open('', '_blank')
@@ -84,12 +107,12 @@ export function Dichiarazione({ anno, calcoli, input, anagrafica }: Props) {
       title="Righi dichiarazione"
       icon={FileSpreadsheet}
       iconIntent="info"
-      info={`Traduzione dei calcoli nei campi dei quadri LM (regime forfettario), RS (contributi dedotti) e RR (contributi INPS) da riportare nei Redditi PF. I contributi dedotti in LM35 seguono il criterio di CASSA: quanto hai materialmente pagato nel ${anno} (scheda ${anno}), saldo della competenza ${anno - 1} incluso. In "Saldi e crediti" la cifra dei contributi è diversa perché lì si ragiona per competenza: entrambe sono corrette. Promemoria di compilazione: non sostituisce la dichiarazione.`}
+      info={`Traduzione dei calcoli nei campi dei quadri LM (regime forfettario), RS (obblighi informativi) e RR (contributi INPS) da riportare nei Redditi PF. I contributi dedotti in LM35 seguono il criterio di CASSA: quanto hai materialmente pagato nel ${anno} (scheda ${anno}), saldo della competenza ${anno - 1} incluso. In "Saldi e crediti" la cifra dei contributi è diversa perché lì si ragiona per competenza: entrambe sono corrette. Promemoria di compilazione: non sostituisce la dichiarazione.`}
     >
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <p className={theme.helpText}>
-            Quadro LM sezione II, quadro RS e quadro RR per l'anno d'imposta {anno}.
+            Quadro LM sezione III, quadro RS e quadro RR per l'anno d'imposta {anno}.
           </p>
           <Button size="sm" onClick={apriPdf}>
             <ExternalLink size={15} className="mr-2" aria-hidden />
@@ -102,29 +125,32 @@ export function Dichiarazione({ anno, calcoli, input, anagrafica }: Props) {
             key={m.modulo}
             titolo={righi.moduliLM.length > 1 ? `Quadro LM — attività ${m.modulo}` : 'Quadro LM — attività'}
             righi={m.campi}
+            {...comuni}
           />
         ))}
 
-        <TabellaRighi titolo="Quadro LM — liquidazione imposta" righi={righi.riepilogoLM} />
-        <TabellaRighi titolo="Contributi previdenziali — deduzione" righi={righi.quadroRS} />
+        <TabellaRighi titolo="Quadro LM — liquidazione imposta" righi={righi.riepilogoLM} {...comuni} />
+        <TabellaRighi titolo="Contributi previdenziali — deduzione" righi={righi.quadroRS} {...comuni} />
 
         {righi.quadroRRArtComm.map((s) => (
           <TabellaRighi
             key={s.gestione}
             titolo={`Quadro RR sezione I — ${s.gestione} (${s.rigo})`}
             righi={s.campi}
+            {...comuni}
           />
         ))}
         {righi.quadroRRSeparata.length > 0 && (
-          <TabellaRighi titolo="Quadro RR sezione II — gestione separata" righi={righi.quadroRRSeparata} />
+          <TabellaRighi titolo="Quadro RR sezione II — gestione separata" righi={righi.quadroRRSeparata} {...comuni} />
         )}
 
         {righi.haCampiDaCompletare && (
           <p className={theme.helpText}>
             I campi <span className="text-amber-600">in arancione</span> (es. il codice ATECO) vanno
             riportati a mano: non sono ricavabili dai dati inseriti. Nel quadro RR compaiono solo i
-            campi con un valore ricavabile: rimborsi chiesti e compensazioni F24 sono scelte tue e
-            vanno indicati a mano (le note dei crediti dicono in quali colonne). Promemoria di
+            campi con un valore ricavabile: per i crediti dell'anno, rimborso e compensazione si
+            riportano solo se scegli la destinazione sul rigo del credito (altrimenti vanno
+            indicati a mano: le note dicono in quali colonne). Promemoria di
             compilazione, non sostituisce la dichiarazione né il software ufficiale.
           </p>
         )}
