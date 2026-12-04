@@ -66,6 +66,22 @@ export const theme = {
   // Link inline per applicare un valore suggerito a un campo
   btnSuggerimento: 'text-xs font-medium text-blue-600 underline-offset-2 transition-colors hover:text-blue-800 hover:underline',
 
+  // --- Blocco richiudibile (es. fatture importate) ---
+  collapseTrigger: 'flex min-w-0 items-center gap-1.5 text-left text-sm font-semibold text-slate-800 hover:text-blue-700',
+  collapseBody: 'mt-3 space-y-3',
+  // Barra di azioni sotto una tabella o un riepilogo
+  actionBar: 'flex flex-wrap items-center gap-2',
+  // Conferma in pagina di un'azione distruttiva (al posto del dialog del browser)
+  confirmInline: 'flex flex-wrap items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700',
+  // Celle numeriche di tabella e riga di totale
+  cellNumero: 'text-right tabular-nums whitespace-nowrap',
+  tableTotalRow: 'border-t border-slate-200 bg-slate-50 font-semibold',
+  // Etichetta breve su una riga di tabella (es. nota di credito)
+  tagInline: 'inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-600',
+  // Messaggi di esito di un'azione
+  feedbackOk: 'text-xs text-emerald-700',
+  feedbackWarn: 'text-xs text-amber-700',
+
   // --- Bottoni icona (azioni inline nei card) ---
   btnIcon: 'inline-flex items-center justify-center rounded-md p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700',
   btnIconDanger: 'inline-flex items-center justify-center rounded-md p-1.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600',

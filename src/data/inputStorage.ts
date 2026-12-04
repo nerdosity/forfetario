@@ -1,7 +1,8 @@
-import type { CalcoloInput, DatiAnno, InizioAttivita, OpzioniRateazione, Regime, TipoVersamento, VersamentoContributo } from '@/domain/types'
+import type { CalcoloInput, DatiAnno, FatturaImportata, InizioAttivita, OpzioniRateazione, Regime, TipoVersamento, VersamentoContributo } from '@/domain/types'
 import { datiAnnoVuoto } from '@/domain/types'
 import { regimeVuoto, versamentoVuoto } from '@/domain/regimeFactory'
 import { normalizzaOpzioni, rateazioneNeutra } from '@/domain/rateazione'
+import { annoDaDataIso, meseDaDataIso, unisciFatture } from '@/domain/fatture'
 import { anniDisponibili } from '@/data/taxData'
 
 const LS_KEY = 'forfettario_input'
@@ -113,13 +114,48 @@ function normalizzaRateImposta(raw: unknown): (number | null)[] | undefined {
   return raw.map(numOrNull)
 }
 
+/** Ricostruisce una fattura importata valida da dati grezzi, o null se inutilizzabile. */
+function normalizzaFattura(raw: unknown): FatturaImportata | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const o = raw as Record<string, unknown>
+  if (typeof o.numero !== 'string' || o.numero.trim() === '') return null
+  if (typeof o.data !== 'string') return null
+  const meseData = meseDaDataIso(o.data)
+  if (meseData === null) return null
+  const mese = typeof o.mese === 'number' && Number.isInteger(o.mese) && o.mese >= 1 && o.mese <= 12 ? o.mese : meseData
+  return {
+    numero: o.numero.trim(),
+    data: o.data,
+    mese,
+    notaDiCredito: o.notaDiCredito === true,
+    ricavi: num(o.ricavi, 0),
+    sconto: num(o.sconto, 0),
+    anticipi: num(o.anticipi, 0),
+    ...(o.daVerificare === true ? { daVerificare: true } : {}),
+  }
+}
+
+/**
+ * Fatture importate di un anno: scarta le voci non valide e quelle la cui data
+ * non cade nell'anno, e applica la deduplica per numero + data. Undefined se vuote.
+ */
+function normalizzaFatture(raw: unknown, anno: number | null): FatturaImportata[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const valide = raw
+    .map(normalizzaFattura)
+    .filter((f): f is FatturaImportata => f !== null && (anno === null || annoDaDataIso(f.data) === anno))
+  if (valide.length === 0) return undefined
+  return unisciFatture(undefined, valide).fatture
+}
+
 /** Ricostruisce un DatiAnno valido da dati grezzi. */
-function normalizzaDatiAnno(raw: unknown): DatiAnno {
+function normalizzaDatiAnno(raw: unknown, anno: number | null = null): DatiAnno {
   const base = datiAnnoVuoto([regimeVuoto()])
   if (typeof raw !== 'object' || raw === null) return base
   const o = raw as Record<string, unknown>
   const impostaSaldoVersatoRate = normalizzaRateImposta(o.impostaSaldoVersatoRate)
   const impostaAcconto1VersatoRate = normalizzaRateImposta(o.impostaAcconto1VersatoRate)
+  const fatture = normalizzaFatture(o.fatture, anno)
   return {
     regimi: normalizzaRegimi(o.regimi),
     modalitaContributi: o.modalitaContributi === 'dettaglio' ? 'dettaglio' : 'totale',
@@ -130,6 +166,7 @@ function normalizzaDatiAnno(raw: unknown): DatiAnno {
     impostaAcconto2Versato: numOrNull(o.impostaAcconto2Versato),
     ...(impostaSaldoVersatoRate ? { impostaSaldoVersatoRate } : {}),
     ...(impostaAcconto1VersatoRate ? { impostaAcconto1VersatoRate } : {}),
+    ...(fatture ? { fatture } : {}),
   }
 }
 
@@ -139,7 +176,7 @@ function normalizzaAnni(raw: unknown): Record<number, DatiAnno> {
   const out: Record<number, DatiAnno> = {}
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
     const anno = Number(k)
-    if (Number.isInteger(anno) && anno > 1990 && anno < 2200) out[anno] = normalizzaDatiAnno(v)
+    if (Number.isInteger(anno) && anno > 1990 && anno < 2200) out[anno] = normalizzaDatiAnno(v, anno)
   }
   return out
 }

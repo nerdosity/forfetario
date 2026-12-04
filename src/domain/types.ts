@@ -229,6 +229,29 @@ export interface VersamentoContributo {
 }
 
 /**
+ * Fattura elettronica emessa importata da file FatturaPA. Si conserva SOLO il
+ * minimo per ricavare il fatturato: nessun dato del cliente né del documento
+ * originale. Gli importi sono positivi; il segno di una nota di credito è
+ * dato da `notaDiCredito` (vedi importoNetto in domain/fatture).
+ */
+export interface FatturaImportata {
+  numero: string
+  /** Data della fattura, ISO "AAAA-MM-GG": ne determina l'anno. */
+  data: string
+  /** Mese di competenza (1-12), modificabile: resta nello stesso anno. */
+  mese: number
+  notaDiCredito: boolean
+  /** Ricavi lordi (righe non anticipate, bollo riaddebitato e rivalsa cassa inclusi). */
+  ricavi: number
+  /** Sconti di documento al netto delle maggiorazioni (può essere negativo). */
+  sconto: number
+  /** Spese anticipate in nome e per conto del cliente (Natura N1): non sono ricavo. */
+  anticipi: number
+  /** Vero se il totale del documento non coincide con le righe lette. */
+  daVerificare?: boolean
+}
+
+/**
  * Dati di UN anno solare. Tutto ciò che appartiene a quell'anno: i regimi di
  * competenza e i versamenti effettuati DURANTE quell'anno (contributi e imposte).
  * I versamenti restano legati all'anno solare in cui sono stati fatti, così
@@ -266,6 +289,9 @@ export interface DatiAnno {
    */
   impostaSaldoVersatoRate?: (number | null)[]
   impostaAcconto1VersatoRate?: (number | null)[]
+
+  /** Fatture emesse importate da file FatturaPA, di data compresa in quest'anno. */
+  fatture?: FatturaImportata[]
 }
 
 /** DatiAnno vuoto (un solo regime vuoto, nessun versamento). */

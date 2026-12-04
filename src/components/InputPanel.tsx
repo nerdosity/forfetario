@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Trash2, TriangleAlert, CalendarRange, Download, Upload } from 'lucide-react'
+import { Trash2, TriangleAlert, CalendarRange, Download, Upload, FileText } from 'lucide-react'
 import { Button, Modal as FbModal, ModalHeader, ModalBody, ModalFooter } from 'flowbite-react'
 import { RegimeEditor } from '@/components/RegimeEditor'
 import { GestoreAnni } from '@/components/GestoreAnni'
@@ -7,13 +7,16 @@ import { ContributiVersati } from '@/components/ContributiVersati'
 import { AnagraficaPanel } from '@/components/AnagraficaPanel'
 import { AvvisiInizioAttivita } from '@/components/AvvisiInizioAttivita'
 import { GuidaImport } from '@/components/GuidaImport'
+import { FattureImportate } from '@/components/FattureImportate'
 import { Card, DateIsoInput, Field, MoneyInput, Select } from '@/components/ui'
 import { anniDisponibili, annoEsiste, annoProvvisorio } from '@/data/taxData'
 import type { CalcoloInput, DatiAnno, OpzioniRateazione, RisultatoCalcolo, Scadenza } from '@/domain/types'
-import { datiDellAnno } from '@/domain/types'
+import { datiAnnoVuoto, datiDellAnno } from '@/domain/types'
 import { regimeVuoto } from '@/domain/regimeFactory'
 import { chiaveRateazioneImposta, numeroRatePerChiave } from '@/domain/rateazione'
 import { esportaInput, importaInput } from '@/data/inputStorage'
+import { importaFatture } from '@/data/importFatture'
+import { integraFatture, messaggioImportFatture } from '@/domain/fatture'
 import type { AnagraficaContribuente } from '@/data/anagraficaStorage'
 import { formatEuro } from '@/domain/labels'
 import { avvisiInizioAttivita } from '@/domain/diagnostica'
@@ -28,6 +31,13 @@ interface InputPanelProps {
   onAnniChanged: () => void
   /** Azzera i dati del solo anno di riferimento corrente. */
   onAzzeraAnnoCorrente: () => void
+}
+
+/** Copia dei dati di un anno senza il campo facoltativo delle fatture importate. */
+function senzaFatture(dati: DatiAnno): DatiAnno {
+  const copia = { ...dati }
+  delete copia.fatture
+  return copia
 }
 
 /**
@@ -88,6 +98,21 @@ function SezioneAnno({
       <p className={`${theme.helpText} -mt-2 mb-4`}>{sottotitolo}</p>
 
       <RegimeEditor titolo="Regimi" anno={anno} regimi={dati.regimi} onChange={(r) => set({ regimi: r })} />
+
+      {dati.fatture && dati.fatture.length > 0 && (
+        <FattureImportate
+          anno={anno}
+          fatture={dati.fatture}
+          regimi={dati.regimi}
+          onChangeFatture={(fatture) => {
+            if (fatture) set({ fatture })
+            else onChange(senzaFatture(dati))
+          }}
+          onUsaComeFatturato={(valori) =>
+            set({ regimi: dati.regimi.map((r, i) => ({ ...r, fatturato: valori[i] ?? r.fatturato })) })
+          }
+        />
+      )}
 
       <div className="mt-5">
         <p className={`${theme.groupLabel} mb-2`}>Contributi INPS versati nel {anno}</p>
@@ -216,6 +241,7 @@ export function InputPanel({ input, calcoli, anagrafica, onChangeAnagrafica, onC
   const [confermaAzzera, setConfermaAzzera] = useState(false)
   const [esitoImport, setEsitoImport] = useState<{ ok: boolean; msg: string } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const fattureRef = useRef<HTMLInputElement>(null)
   const anno = input.anno
   // Anno per cui aprire il modal di GestoreAnni (comandato dall'avviso sugli anni mancanti).
   const [aperturaPerAnno, setAperturaPerAnno] = useState<number | null>(null)
@@ -253,6 +279,22 @@ export function InputPanel({ input, calcoli, anagrafica, onChangeAnagrafica, onC
       }
     }
     reader.readAsText(file)
+  }
+
+  // Importa fatture elettroniche (XML o zip): ogni fattura va nell'anno della propria data.
+  const importaFattureElettroniche = async (files: File[]) => {
+    try {
+      const lette = await importaFatture(files)
+      const integrate = integraFatture((a) => input.anni[a]?.fatture, lette.fatture)
+      const anni = { ...input.anni }
+      for (const [a, fatture] of integrate.perAnno) {
+        anni[a] = { ...(anni[a] ?? datiAnnoVuoto([regimeVuoto()])), fatture }
+      }
+      if (integrate.perAnno.size > 0) onChange({ anni })
+      setEsitoImport({ ok: true, msg: messaggioImportFatture(integrate, lette.saltati, lette.fatture) })
+    } catch {
+      setEsitoImport({ ok: false, msg: 'Impossibile leggere i file selezionati.' })
+    }
   }
 
   // Aggiorna i dati di un anno specifico nella mappa.
@@ -325,6 +367,27 @@ export function InputPanel({ input, calcoli, anagrafica, onChangeAnagrafica, onC
               const f = e.target.files?.[0]
               if (f) importa(f)
               e.target.value = '' // permette di re-importare lo stesso file
+            }}
+          />
+          <Button
+            color="light"
+            size="sm"
+            onClick={() => fattureRef.current?.click()}
+            title="Importa le fatture elettroniche emesse (XML FatturaPA o zip) per ricavare il fatturato"
+          >
+            <FileText size={15} className="mr-2" aria-hidden />
+            Importa fatture
+          </Button>
+          <input
+            ref={fattureRef}
+            type="file"
+            accept=".zip,.xml,application/zip,text/xml,application/xml"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              const files = Array.from(e.target.files ?? [])
+              if (files.length > 0) void importaFattureElettroniche(files)
+              e.target.value = '' // permette di re-importare gli stessi file
             }}
           />
           <Button color="red" outline size="sm" onClick={() => setConfermaAzzera(true)}>
